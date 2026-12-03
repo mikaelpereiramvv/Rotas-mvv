@@ -284,10 +284,14 @@ function saveRecord(event){
   if(draft.pontos.length<2||draft.pontos.some(p=>!p.nome.trim())){showError('Marque pelo menos duas paradas e preencha o nome de cada uma.');$('#edit-map').focus();return;}
   if(occupants(id)>Number(values.vagas)){showError('Informe uma capacidade igual ou superior ao número de passageiros ativos já vinculados.');return;}
  }
+ if(type==='motoristas'&&values.status==='Inativo'&&id){
+  const linked=db.rotas.filter(r=>r.motorista===id&&r.status!=='Inativa');
+  if(linked.length){showError('Não é possível inativar este motorista: ele está atribuído '+(linked.length===1?'à rota ativa ou planejada ':'às rotas ativas ou planejadas ')+nameList(linked)+'. Atribua outro motorista ou inative '+(linked.length===1?'a rota':'as rotas')+' antes.');return;}
+ }
  if(type==='passageiros'&&values.rota&&values.status==='Ativo'){
   const route=db.rotas.find(r=>r.id===values.rota);
   const count=db.passageiros.filter(p=>p.id!==id&&p.rota===values.rota&&p.status==='Ativo').length;
-  if(count>=Number(route.vagas)){showError('A rota selecionada está lotada. Selecione outra rota ou aumente a capacidade.');return;}
+  if(route&&count>=Number(route.vagas)){showError('A rota selecionada está lotada. Selecione outra rota ou aumente a capacidade.');return;}
  }
  const record={...values,id:id||newId()};
  if(type==='rotas'){
@@ -296,9 +300,27 @@ function saveRecord(event){
   record.vagas=Number(values.vagas);record.tracado=draft.tracado||[];
   record.pontos=draft.pontos.map(p=>({...p,nome:p.nome.trim()}));
  }
- const next={...db,[type]:id?db[type].map(r=>r.id===id?record:r):[...db[type],record]};
- if(!persist(next))return;
- finishEdit(capitalize(singular[type])+(type==='rotas'?' salva':' salvo')+' com sucesso.',id);
+ const store = (unlink=false) => {
+  const next={...db,[type]:id?db[type].map(r=>r.id===id?record:r):[...db[type],record]};
+  let unlinked=0;
+  if(unlink)next.passageiros=db.passageiros.map(p=>{
+   if(p.rota!==id||p.status!=='Ativo')return p;
+   unlinked++;return {...p,rota:'',parada:''};
+  });
+  if(!persist(next))return;
+  finishEdit(capitalize(singular[type])+(type==='rotas'?' salva':' salvo')+' com sucesso.'+(unlinked?' '+plural(unlinked,'passageiro desvinculado.','passageiros desvinculados.'):''),id);
+ };
+ const previous=db[type].find(r=>r.id===id);
+ const linkedActive=type==='rotas'&&id&&record.status==='Inativa'&&previous?.status!=='Inativa'?occupants(id):0;
+ if(linkedActive){
+  askConfirm('Esta rota será inativada e '+plural(linkedActive,'passageiro ativo está vinculado','passageiros ativos estão vinculados')+' a ela. Deseja desvinculá-'+(linkedActive===1?'lo':'los')+'?',[
+   {label:'Voltar',icon:'arrow-left'},
+   {label:'Manter vínculos',icon:'link',run:()=>store(false)},
+   {label:'Desvincular e salvar',icon:'check',kind:'primary',run:()=>store(true)}
+  ]);
+  return;
+ }
+ store();
 }
 form.addEventListener('submit',saveRecord);
 form.addEventListener('input',event=>{
