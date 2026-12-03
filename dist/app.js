@@ -193,7 +193,8 @@ function openEditor(type,id){
  form.innerHTML='<div class="dialog-head"><h2 id="editor-title">'+(current?'Editar ':'Cadastrar ')+singular[type]+'</h2>'+iconButton('Fechar formulário','times','data-close')+'</div>'+
  '<div class="dialog-body"><p class="muted" style="margin-bottom:8px">* Campos obrigatórios</p><div class="form-grid">'+fields+'</div>'+
  (type==='rotas'?'<section class="stops"><h2>Paradas do itinerário *</h2><p class="muted">Clique no mapa para marcar uma parada ou informe suas coordenadas. Use o ícone de localização para reposicionar uma parada.</p>'+mapFrame('edit-map')+geoEditorTools()+'<ol class="points" id="points"></ol></section>':'')+
- '<p class="err" id="form-error" role="alert"></p></div><div class="dialog-foot">'+action('Cancelar','times','data-close')+'<button type="submit" class="btn primary">'+icons('check')+'Salvar '+singular[type]+'</button></div>';
+ '<p class="err" id="form-error" role="alert"></p></div><div class="dialog-foot"><div class="foot-actions">'+(current?action('Excluir','trash','data-delete','btn danger'):'')+action('Cancelar','times','data-close')+'<button type="submit" class="btn primary">'+icons('check')+'Salvar '+singular[type]+'</button></div>'+
+ '<div class="confirm" id="confirm" role="group" aria-labelledby="confirm-text" hidden><p id="confirm-text" role="alert"></p><div class="confirm-actions" id="confirm-actions"></div></div></div>';
  dialog.showModal();
  if(type==='rotas'){refreshPoints();trackStatus();}
  $('[name="nome"]',form).focus();
@@ -214,11 +215,68 @@ function addPoint(point){
  draft.pontos.push({...point,id:newId(),nome:''});
  refreshPoints(draft.pontos.length-1);
 }
+const showError = message => {const el=$('#form-error');if(el)el.textContent=message;};
+const plural = (count,one,many) => count+' '+(count===1?one:many);
+const nameList = records => records.map(r=>'“'+r.nome+'”').join(', ');
+const capitalize = text => text[0].toUpperCase()+text.slice(1);
+let confirmChoices=[], confirmReturn=null;
+// Etapa de confirmação exibida dentro do próprio formulário (sem window.confirm).
+function askConfirm(message,choices){
+ confirmChoices=choices;confirmReturn=document.activeElement;
+ showError('');
+ $('.foot-actions',form).hidden=true;
+ const box=$('#confirm');box.hidden=false;
+ $('#confirm-text').textContent=message;
+ $('#confirm-actions').innerHTML=choices.map((choice,i)=>action(choice.label,choice.icon,'data-confirm="'+i+'"','btn '+(choice.kind||''))).join('');
+ $('[data-confirm]',box).focus();
+}
+function dismissConfirm(restoreFocus=true){
+ const box=$('#confirm');
+ if(!box||box.hidden)return false;
+ box.hidden=true;$('.foot-actions',form).hidden=false;confirmChoices=[];
+ $('#confirm-actions').innerHTML='';
+ if(restoreFocus)(confirmReturn?.isConnected&&!confirmReturn.closest('[hidden]')?confirmReturn:$('[name="nome"]',form))?.focus();
+ return true;
+}
+function persist(next){
+ try{localStorage.setItem(storageKey,JSON.stringify(next));}
+ catch{showError('O navegador bloqueou o armazenamento local. Libere o armazenamento e tente novamente.');return false;}
+ db=next;return true;
+}
+function finishEdit(message,focusId){
+ dialog.close();
+ render();
+ const nextFocus=focusId?$('[data-id="'+focusId+'"]',root):$('.page-head .primary',root);
+ (nextFocus||root).focus({preventScroll:true});
+ showToast(message);
+}
+function deleteRecord(){
+ const {type,id}=editing;
+ const current=db[type].find(item=>item.id===id);
+ if(!current)return;
+ const feminine=type==='rotas';
+ if(type==='motoristas'){
+  const linked=db.rotas.filter(r=>r.motorista===id);
+  if(linked.length){showError('Não é possível excluir este motorista: ele está atribuído '+(linked.length===1?'à rota ':'às rotas ')+nameList(linked)+'. Atribua outro motorista antes de excluir.');return;}
+ }
+ const affected=type==='rotas'?db.passageiros.filter(p=>p.rota===id):[];
+ const message='Excluir '+(feminine?'a ':'o ')+singular[type]+' “'+current.nome+'”? '+
+  (affected.length?plural(affected.length,'passageiro vinculado ficará','passageiros vinculados ficarão')+' sem rota. ':'')+'Esta ação não pode ser desfeita.';
+ askConfirm(message,[
+  {label:'Voltar',icon:'arrow-left'},
+  {label:'Excluir '+singular[type],icon:'trash',kind:'danger',run:()=>{
+   const next={...db,[type]:db[type].filter(item=>item.id!==id)};
+   if(type==='rotas')next.passageiros=db.passageiros.map(p=>p.rota===id?{...p,rota:'',parada:''}:p);
+   if(!persist(next))return;
+   if(selected===id)selected='';
+   finishEdit(capitalize(singular[type])+(feminine?' excluída':' excluído')+' com sucesso.'+(affected.length?' '+plural(affected.length,'passageiro desvinculado.','passageiros desvinculados.'):''));
+  }}
+ ]);
+}
 function saveRecord(event){
  event.preventDefault();
  const {type,id}=editing;
  const values=Object.fromEntries([...new FormData(form)].map(([key,value])=>[key,value.trim()]));
- const showError = message => $('#form-error').textContent=message;
  if(!values.nome || (type==='passageiros'&&!values.setor) || (type==='rotas'&&!values.veiculo)){
   showError('Preencha os campos obrigatórios com um nome ou uma descrição.');return;
  }
@@ -239,14 +297,8 @@ function saveRecord(event){
   record.pontos=draft.pontos.map(p=>({...p,nome:p.nome.trim()}));
  }
  const next={...db,[type]:id?db[type].map(r=>r.id===id?record:r):[...db[type],record]};
- try{localStorage.setItem(storageKey,JSON.stringify(next));}
- catch{showError('O navegador bloqueou o armazenamento local. Libere o armazenamento e tente novamente.');return;}
- db=next;
- dialog.close();
- render();
- const nextFocus=id?$('[data-id="'+id+'"]',root):$('.page-head .primary',root);
- (nextFocus||root).focus({preventScroll:true});
- showToast(singular[type][0].toUpperCase()+singular[type].slice(1)+(type==='rotas'?' salva':' salvo')+' com sucesso.');
+ if(!persist(next))return;
+ finishEdit(capitalize(singular[type])+(type==='rotas'?' salva':' salvo')+' com sucesso.',id);
 }
 form.addEventListener('submit',saveRecord);
 form.addEventListener('input',event=>{
@@ -254,6 +306,11 @@ form.addEventListener('input',event=>{
 });
 form.addEventListener('click',event=>{
  const button=event.target.closest('button');
+ if(button?.hasAttribute('data-confirm')){
+  const choice=confirmChoices[Number(button.dataset.confirm)];
+  dismissConfirm(!choice?.run);choice?.run?.();return;
+ }
+ if(button?.hasAttribute('data-delete')){deleteRecord();return;}
  if(button?.hasAttribute('data-close')){dialog.close();return;}
  if(button?.hasAttribute('data-remove')){
   pendingPoint=null;const index=Number(button.dataset.remove);draft.pontos.splice(index,1);refreshPoints(Math.min(index,draft.pontos.length-1));
@@ -295,6 +352,7 @@ root.addEventListener('submit',event=>{
 root.addEventListener('change',event=>{
  if(event.target.id==='map-select'){selected=event.target.value;render();$('#map-select').focus();}
 });
+dialog.addEventListener('cancel',event=>{if(dismissConfirm()){event.preventDefault();}});
 dialog.addEventListener('close',()=>releaseMap(true));
 let redraw;
 window.addEventListener('resize',()=>{cancelAnimationFrame(redraw);redraw=requestAnimationFrame(()=>{drawOverview();if(dialog.open)drawEditor();});});
