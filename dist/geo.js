@@ -37,7 +37,7 @@ function displayMap(el,routes,edit){
    L.marker(pos,{icon,title:label.textContent}).addTo(layer).bindPopup(label);
   });
  });
- if(fresh&&bounds.length)map.fitBounds(bounds,{padding:[24,24],maxZoom:16});
+ if(fresh&&bounds.length)map.fitBounds(bounds,{padding:[24,24],maxZoom:16,animate:false});
  if(!view.tileError)status.textContent=missing?missing+' parada(s) aguardando localização.':(bounds.length?'':'Região de Craíbas e Arapiraca, Alagoas.');
 }
 function geoEditorTools(){return '<div class="geo-tools"><label>Ação no mapa<select id="geo-mode"><option value="parada">Marcar parada</option><option value="tracado">Desenhar traçado</option></select></label><label>Latitude<input id="geo-lat" type="number" step="any" placeholder="-9.67"></label><label>Longitude<input id="geo-lng" type="number" step="any" placeholder="-36.81"></label><button type="button" class="btn" data-coords>Aplicar coordenadas</button></div><p id="geo-tip" role="status"></p><details><summary>Traçado e importação GPX</summary><p>Desenhe o caminho pelas ruas ou importe uma trilha GPS. O arquivo substitui o traçado deste formulário.</p><label>Importar GPX<input id="geo-gpx" type="file" accept=".gpx,application/gpx+xml"></label><button class="text-btn" type="button" data-undo>Retirar último trecho</button><small id="track-count"></small></details>';}
