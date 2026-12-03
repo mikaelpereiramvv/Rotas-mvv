@@ -87,7 +87,7 @@ const routeName = id => db.rotas.find(item=>item.id===id)?.nome || '-';
 const occupants = id => db.passageiros.filter(item=>item.rota===id && item.status==='Ativo').length;
 const codeNumber = code => {const match=/^ROT-(\d{1,15})$/.exec(String(code??'').trim());return match?Number(match[1]):0;};
 const routesOrdered = () => [...db.rotas].sort((a,b)=>a.saida.localeCompare(b.saida));
-let page='painel', selected='', query='', filter='', listPage=0, zoom=1, toastTimer, draft, editing;
+let page='painel', selected='', query='', filter='', listPage=0, toastTimer, draft, editing;
 const root=$('#conteudo'), dialog=$('#editor'), form=$('#record-form');
 function showToast(message){
  clearTimeout(toastTimer); $('#toast').textContent=message;
@@ -100,7 +100,7 @@ function navigate(target, status=''){
 }
 function syncNavigation(){
  const next=Object.keys(pages).find(key=>href(key)===location.hash)||'painel';
- if(next!==page){zoom=1;if(next!=='mapa') selected='';}
+ if(next!==page&&next!=='mapa') selected='';
  page=next; render();
  $('.sidebar').classList.remove('open');$('#menu').setAttribute('aria-expanded','false');
 }
@@ -110,9 +110,8 @@ function heading(title,desc,btn=''){
 function countCard(label,count,description,icon,target,status=''){
  return '<button class="stat" data-go="'+target+'" data-status="'+status+'"><span class="label">'+label+'</span><strong class="number">'+count+'</strong><small>'+description+'</small><span class="symbol">'+icons(icon)+'</span></button>';
 }
-function mapFrame(id, large=false, edit=false){
+function mapFrame(id, large=false){
  return '<div class="map-frame '+(large?'large':'')+'"><div class="geo-map" id="'+id+'" aria-label="Mapa geográfico de Alagoas"></div></div><p class="geo-status" role="status"></p>';
-
 }
 function legend(){
  return '<div class="legend">'+db.rotas.filter(r=>r.status==='Ativa').map(r=>'<button data-map-select="'+r.id+'" aria-pressed="'+(selected===r.id)+'"><span class="line-key" style="--route:'+color(r.id)+'"></span>'+escape(r.nome.split(' · ')[0])+'</button>').join('')+'</div>';
@@ -164,10 +163,10 @@ function render(){releaseMap(false);
  drawOverview();
 }
 function drawOverview(){
- const canvas=$('#route-map');
- if(!canvas)return;
+ const container=$('#route-map');
+ if(!container)return;
  const routes=db.rotas.filter(r=>selected?r.id===selected:page==='mapa'||r.status==='Ativa');
- displayMap(canvas,routes,false);
+ displayMap(container,routes,false);
 }
 const field = (label,name,value,type='text',attrs='') => '<label>'+label+'<input '+attrs+' name="'+name+'" type="'+type+'" value="'+escape(value)+'"></label>';
 const selectField = (label,name,items,value,required=true) => '<label>'+label+'<select name="'+name+'" '+(required?'required':'')+'>'+options(items,value)+'</select></label>';
@@ -193,7 +192,7 @@ function openEditor(type,id){
  fields+=selectField('Status *','status',optionValues(statuses),draft.status);
  form.innerHTML='<div class="dialog-head"><h2 id="editor-title">'+(current?'Editar ':'Cadastrar ')+singular[type]+'</h2>'+iconButton('Fechar formulário','times','data-close')+'</div>'+
  '<div class="dialog-body"><p class="muted" style="margin-bottom:8px">* Campos obrigatórios</p><div class="form-grid">'+fields+'</div>'+
- (type==='rotas'?'<section class="stops"><h2>Paradas do itinerário *</h2><p class="muted">Clique no mapa para marcar uma parada ou informe suas coordenadas. Use o ícone de localização para reposicionar uma parada.</p>'+mapFrame('edit-map',false,true)+geoEditorTools()+'<ol class="points" id="points"></ol></section>':'')+
+ (type==='rotas'?'<section class="stops"><h2>Paradas do itinerário *</h2><p class="muted">Clique no mapa para marcar uma parada ou informe suas coordenadas. Use o ícone de localização para reposicionar uma parada.</p>'+mapFrame('edit-map')+geoEditorTools()+'<ol class="points" id="points"></ol></section>':'')+
  '<p class="err" id="form-error" role="alert"></p></div><div class="dialog-foot">'+action('Cancelar','times','data-close')+'<button type="submit" class="btn primary">'+icons('check')+'Salvar '+singular[type]+'</button></div>';
  dialog.showModal();
  if(type==='rotas'){refreshPoints();trackStatus();}
@@ -284,7 +283,6 @@ document.addEventListener('click',event=>{
  if(data.edit)openEditor(data.edit,data.id);
  if(data.view){selected=data.view;navigate('mapa');}
  if(data.mapSelect){selected=page==='painel'&&selected===data.mapSelect?'':data.mapSelect;render();$('[data-map-select="'+data.mapSelect+'"]')?.focus({preventScroll:true});}
- if(data.zoom!==undefined){const delta=Number(data.zoom);zoom=delta?Math.max(1,Math.min(2.5,zoom+delta)):1;drawOverview();}
  if(data.clear!==undefined){query='';filter='';listPage=0;render();$('[name="busca"]').focus();}
  if(data.page){listPage+=Number(data.page);render();($('[data-page="'+data.page+'"]:not(:disabled)')||$('.table-wrap')).focus();}
 });
@@ -295,7 +293,7 @@ root.addEventListener('submit',event=>{
  query=data.get('busca').trim();filter=data.get('status');listPage=0;render();$('[name="busca"]').focus();
 });
 root.addEventListener('change',event=>{
- if(event.target.id==='map-select'){selected=event.target.value;zoom=1;render();$('#map-select').focus();}
+ if(event.target.id==='map-select'){selected=event.target.value;render();$('#map-select').focus();}
 });
 dialog.addEventListener('close',()=>releaseMap(true));
 let redraw;
