@@ -22,7 +22,7 @@ const seed = {
   {id:'r3',codigo:'ROT-000003',nome:'Igaci · Unidade MVV',motorista:'m3',saida:'13:20',turno:'Tarde',veiculo:'Micro-ônibus 03',vagas:20,status:'Ativa',pontos:[stop('r3-1','Terminal Igaci',-9.53700,-36.63400),stop('r3-2','Ponto Lagoa',-9.56950,-36.66280),stop('r3-3','Ponto Leste',-9.60820,-36.69940),stop('r3-4',...portaria)]},
   {id:'r4',codigo:'ROT-000004',nome:'Unidade MVV · Arapiraca',motorista:'m4',saida:'18:00',turno:'Noite',veiculo:'Ônibus 04',vagas:32,status:'Planejada',pontos:[stop('r4-1',...portaria),stop('r4-2','Ponto Primavera',-9.73880,-36.67460),stop('r4-3','Terminal Arapiraca',-9.75250,-36.66120)]}
  ].map(r=>({...r,tracado:[r.pontos.map(p=>[p.lat,p.lng])]})),
- passageiros:[['Alice Ribeiro','r1','Operações'],['Bruno Nunes','r1','Manutenção'],['Camila Alves','r1','Operações'],['Daniel Silva','r2','Logística'],['Elisa Pereira','r2','Administrativo'],['Felipe Gomes','r2','Manutenção'],['Gabriela Dias','r3','Operações'],['Henrique Ramos','r3','Logística']].map(([nome,rota,setor],i)=>({id:'p'+i,nome,rota,setor,status:'Ativo'}))
+ passageiros:[['Alice Ribeiro','r1','Operações','r1-1'],['Bruno Nunes','r1','Manutenção','r1-2'],['Camila Alves','r1','Operações','r1-2'],['Daniel Silva','r2','Logística','r2-1'],['Elisa Pereira','r2','Administrativo','r2-3'],['Felipe Gomes','r2','Manutenção',''],['Gabriela Dias','r3','Operações','r3-1'],['Henrique Ramos','r3','Logística','r3-2']].map(([nome,rota,setor,parada],i)=>({id:'p'+i,nome,rota,parada,setor,status:'Ativo'}))
 };
 const storageKey='mvv-rotas-transporte-v2', legacyKey='mvv-rotas-transporte-v1';
 const newId = () => globalThis.crypto?.randomUUID?.() || 'id-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
@@ -84,6 +84,8 @@ const badge = status => '<span class="badge '+({Planejada:'plan',Inativo:'off',I
 const href = page => '#/rotas-transporte'+pages[page].url;
 const driver = id => db.motoristas.find(item=>item.id===id)?.nome || '-';
 const routeName = id => db.rotas.find(item=>item.id===id)?.nome || '-';
+const stopName = (routeId,stopId) => db.rotas.find(r=>r.id===routeId)?.pontos.find(p=>p.id===stopId)?.nome || '-';
+const boarding = (routeId,stopId) => db.passageiros.filter(p=>p.rota===routeId&&p.parada===stopId&&p.status==='Ativo').length;
 const occupants = id => db.passageiros.filter(item=>item.rota===id && item.status==='Ativo').length;
 const codeNumber = code => {const match=/^ROT-(\d{1,15})$/.exec(String(code??'').trim());return match?Number(match[1]):0;};
 const routesOrdered = () => [...db.rotas].sort((a,b)=>a.saida.localeCompare(b.saida));
@@ -125,7 +127,7 @@ function dashboard(){
  '<section class="panel"><div class="panel-head"><div><h2>Horários de saída</h2><p class="muted">Programação por turno</p></div>'+icons('clock')+'</div><ul class="departures">'+(trips.length?trips.map(r=>'<li><span class="time">'+escape(r.saida)+'</span><div><strong>'+escape(r.nome)+'</strong><small>'+escape(r.turno)+' · '+escape(driver(r.motorista))+'</small></div>'+badge(r.status)+'</li>').join(''):'<li>Sem saídas programadas.</li>')+'</ul><div class="departure-foot"><a class="text-btn" href="'+href('rotas')+'">Ver todas as rotas</a></div></section></div>'+
  '<section class="panel"><div class="panel-head"><h2>Rotas cadastradas</h2><a class="text-btn" href="'+href('rotas')+'">Abrir consulta</a></div>'+table('rotas',routesOrdered().slice(0,4))+'</section>';
 }
-const columns={rotas:['Rota','Motorista','Saída','Ocupação','Status','Ações'],motoristas:['Motorista','Categoria da CNH','Telefone','Status','Ações'],passageiros:['Passageiro','Setor','Rota','Status','Ações']};
+const columns={rotas:['Rota','Motorista','Saída','Ocupação','Status','Ações'],motoristas:['Motorista','Categoria da CNH','Telefone','Status','Ações'],passageiros:['Passageiro','Setor','Rota','Parada de embarque','Status','Ações']};
 function table(type, records){
  const cell = value => '<td>'+value+'</td>';
  return '<div class="table-wrap" tabindex="0" aria-label="Tabela de '+type+'"><table aria-label="'+type+'"><thead><tr>'+columns[type].map(c=>'<th scope="col">'+c+'</th>').join('')+'</tr></thead><tbody>'+
@@ -133,7 +135,7 @@ function table(type, records){
  let cells=[escape(r.nome)];
  if(type==='rotas')cells=['<strong>'+escape(r.nome)+'</strong><small><code>'+escape(r.codigo)+'</code></small>',escape(driver(r.motorista)),escape(r.saida),occupants(r.id)+' / '+escape(r.vagas)];
  if(type==='motoristas')cells.push(escape(r.cnh),escape(r.telefone||'-'));
- if(type==='passageiros')cells.push(escape(r.setor),escape(routeName(r.rota)));
+ if(type==='passageiros')cells.push(escape(r.setor),escape(routeName(r.rota)),escape(r.rota&&r.parada?stopName(r.rota,r.parada):'Não informada'));
  return '<tr>'+[...cells,badge(r.status),(type==='rotas'?iconButton('Ver no mapa: '+escape(r.nome),'map-marker','data-view="'+r.id+'"')+' ':'')+iconButton('Editar '+singular[type]+': '+escape(r.nome),'pencil','data-edit="'+type+'" data-id="'+r.id+'"')].map(cell).join('')+'</tr>';
  }).join(''):'<tr><td class="empty" style="text-align:center" colspan="'+columns[type].length+'">Nenhum registro encontrado para os filtros informados.</td></tr>')+
  '</tbody></table></div>';
@@ -142,19 +144,23 @@ function list(type){
  const status=type==='rotas'?['Ativa','Planejada','Inativa']:['Ativo','Inativo'];
  const normalize=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  const source= type==='rotas'?routesOrdered():db[type];
- const rows=source.filter(r=>(!filter||r.status===filter)&&normalize([r.nome,r.codigo,r.setor,r.cnh,r.telefone,driver(r.motorista),routeName(r.rota)].join(' ')).includes(normalize(query)));
+ const rows=source.filter(r=>(!filter||r.status===filter)&&normalize([r.nome,r.codigo,r.setor,r.cnh,r.telefone,driver(r.motorista),routeName(r.rota),r.parada?stopName(r.rota,r.parada):''].join(' ')).includes(normalize(query)));
  const pagesCount=Math.max(1,Math.ceil(rows.length/10));
  listPage=Math.min(listPage,pagesCount-1);
  return heading(pages[type].nome,({rotas:'Gerencie horários, veículos, motoristas e paradas.',motoristas:'Mantenha atualizados os motoristas do transporte.',passageiros:'Cadastre passageiros e vincule cada pessoa à sua rota.'})[type],action('Cadastrar '+singular[type],'plus','data-edit="'+type+'"','btn primary'))+
  '<section class="panel"><div class="panel-head"><h2>Consulta de '+type+'</h2></div><form id="filters" class="filters"><label>Buscar<input name="busca" type="search" value="'+escape(query)+'" placeholder="Digite um nome ou termo"></label><label>Status<select name="status">'+options([['','Todos'],...status.map(s=>[s,s])],filter)+'</select></label><button class="btn" type="submit">'+icons('search')+'Pesquisar</button>'+action('Limpar','filter-slash','data-clear')+'</form>'+
  table(type,rows.slice(listPage*10,listPage*10+10))+'<div class="table-foot"><small>'+rows.length+' '+(rows.length===1?'registro':'registros')+' · Página '+(listPage+1)+' de '+pagesCount+'</small><div class="pagination">'+iconButton('Página anterior','chevron-left','data-page="-1" '+(listPage?'':'disabled'))+iconButton('Próxima página','chevron-right','data-page="1" '+(listPage+1<pagesCount?'':'disabled'))+'</div></div></section>';
 }
+function unassignedNote(routeId){
+ const count=db.passageiros.filter(p=>p.rota===routeId&&p.status==='Ativo'&&!p.parada).length;
+ return count?'<p><strong>Sem parada informada</strong> '+plural(count,'passageiro','passageiros')+'</p>':'';
+}
 function mapPage(){
  const route=db.rotas.find(r=>r.id===selected);
  return heading('Mapa de rotas','Selecione um itinerário para consultar suas paradas na ordem de embarque.',route?action('Editar rota','pencil','data-edit="rotas" data-id="'+route.id+'"','btn primary'):'')+
  '<div class="overview"><section class="panel"><div class="panel-head"><h2>Trajetos e paradas</h2><label class="map-select">Itinerário<select id="map-select">'+options([['','Todas as rotas'],...db.rotas.map(r=>[r.id,r.nome])],selected)+'</select></label></div>'+mapFrame('route-map',true)+'</section>'+
  '<section class="panel"><div class="panel-head"><h2>'+(route?escape(route.nome):'Itinerários cadastrados')+'</h2>'+(route?badge(route.status):'')+'</div>'+(route?
- '<div class="detail"><p><strong>Saída</strong> '+escape(route.saida)+' · '+escape(route.turno)+'</p><p><strong>Motorista</strong> '+escape(driver(route.motorista))+'</p><p><strong>Ocupação</strong> '+occupants(route.id)+' de '+escape(route.vagas)+' vagas</p></div><ol class="itinerary">'+route.pontos.map((p,i)=>'<li><span class="point-num">'+(i+1)+'</span><div>'+escape(p.nome)+navigationLinks(p)+'</div></li>').join('')+'</ol>':
+ '<div class="detail"><p><strong>Saída</strong> '+escape(route.saida)+' · '+escape(route.turno)+'</p><p><strong>Motorista</strong> '+escape(driver(route.motorista))+'</p><p><strong>Ocupação</strong> '+occupants(route.id)+' de '+escape(route.vagas)+' vagas</p>'+unassignedNote(route.id)+'</div><ol class="itinerary">'+route.pontos.map((p,i)=>'<li><span class="point-num">'+(i+1)+'</span><div>'+escape(p.nome)+'<small class="boarding">'+icons('users')+plural(boarding(route.id,p.id),'passageiro embarca','passageiros embarcam')+' nesta parada</small>'+navigationLinks(p)+'</div></li>').join('')+'</ol>':
  '<ol class="itinerary">'+db.rotas.map(r=>'<li><span class="line-key" style="--route:'+color(r.id)+'"></span><button class="text-btn" data-map-select="'+r.id+'">'+escape(r.nome)+'</button></li>').join('')+'</ol>')+'</section></div>';
 }
 function render(){releaseMap(false);
@@ -173,6 +179,16 @@ const selectField = (label,name,items,value,required=true) => '<label>'+label+'<
 const optionValues = items => items.map(item=>[item,item]);
 const recordOptions = items => items.map(item=>[item.id,item.nome]);
 let pendingPoint=null;
+function stopOptions(routeId,value){
+ const route=db.rotas.find(r=>r.id===routeId);
+ return options([['',route?'Não informada':'Selecione uma rota primeiro'],...(route?.pontos||[]).map((p,i)=>[p.id,(i+1)+'. '+p.nome])],value);
+}
+function refreshStopSelect(){
+ const select=$('[name="parada"]',form),route=$('[name="rota"]',form)?.value;
+ if(!select)return;
+ select.innerHTML=stopOptions(route,select.value);
+ select.disabled=!route;
+}
 function openEditor(type,id){
  const current=db[type].find(item=>item.id===id);
  editing={type,id:current?.id};
@@ -188,7 +204,8 @@ function openEditor(type,id){
   field('Capacidade de passageiros *','vagas',draft.vagas,'number','required min="1" max="1000" step="1"');
  if(type==='motoristas')fields+=selectField('Categoria da CNH *','cnh',[['','Selecione'],...optionValues(['B','C','D','E'])],draft.cnh)+field('Telefone','telefone',draft.telefone,'tel','maxlength="25"');
  if(type==='passageiros')fields+=field('Setor *','setor',draft.setor,'text','required maxlength="80"')+
-  selectField('Rota','rota',[['','Sem rota'],...recordOptions(db.rotas.filter(r=>r.status!=='Inativa'||r.id===draft.rota))],draft.rota,false);
+  selectField('Rota','rota',[['','Sem rota'],...recordOptions(db.rotas.filter(r=>r.status!=='Inativa'||r.id===draft.rota))],draft.rota,false)+
+  '<label>Parada de embarque<select name="parada" aria-describedby="parada-hint">'+stopOptions(draft.rota,draft.parada)+'</select><small class="muted" id="parada-hint">Opcional. Lista as paradas da rota selecionada.</small></label>';
  fields+=selectField('Status *','status',optionValues(statuses),draft.status);
  form.innerHTML='<div class="dialog-head"><h2 id="editor-title">'+(current?'Editar ':'Cadastrar ')+singular[type]+'</h2>'+iconButton('Fechar formulário','times','data-close')+'</div>'+
  '<div class="dialog-body"><p class="muted" style="margin-bottom:8px">* Campos obrigatórios</p><div class="form-grid">'+fields+'</div>'+
@@ -197,6 +214,7 @@ function openEditor(type,id){
  '<div class="confirm" id="confirm" role="group" aria-labelledby="confirm-text" hidden><p id="confirm-text" role="alert"></p><div class="confirm-actions" id="confirm-actions"></div></div></div>';
  dialog.showModal();
  if(type==='rotas'){refreshPoints();trackStatus();}
+ if(type==='passageiros')refreshStopSelect();
  $('[name="nome"]',form).focus();
 }
 function refreshPoints(focusIndex){
@@ -294,6 +312,10 @@ function saveRecord(event){
   if(route&&count>=Number(route.vagas)){showError('A rota selecionada está lotada. Selecione outra rota ou aumente a capacidade.');return;}
  }
  const record={...values,id:id||newId()};
+ if(type==='passageiros'){
+  const route=db.rotas.find(r=>r.id===values.rota);
+  record.parada=route?.pontos.some(p=>p.id===values.parada)?values.parada:'';
+ }
  if(type==='rotas'){
   const lastCode=Math.max(0,...db.rotas.map(r=>codeNumber(r.codigo)));
   record.codigo=draft.codigo||'ROT-'+String(lastCode+1).padStart(6,'0');
@@ -303,7 +325,11 @@ function saveRecord(event){
  const store = (unlink=false) => {
   const next={...db,[type]:id?db[type].map(r=>r.id===id?record:r):[...db[type],record]};
   let unlinked=0;
-  if(unlink)next.passageiros=db.passageiros.map(p=>{
+  if(type==='rotas'){
+   const stopIds=new Set(record.pontos.map(p=>p.id));
+   next.passageiros=next.passageiros.map(p=>p.rota===id&&p.parada&&!stopIds.has(p.parada)?{...p,parada:''}:p);
+  }
+  if(unlink)next.passageiros=next.passageiros.map(p=>{
    if(p.rota!==id||p.status!=='Ativo')return p;
    unlinked++;return {...p,rota:'',parada:''};
   });
@@ -323,6 +349,9 @@ function saveRecord(event){
  store();
 }
 form.addEventListener('submit',saveRecord);
+form.addEventListener('change',event=>{
+ if(event.target.name==='rota')refreshStopSelect();
+});
 form.addEventListener('input',event=>{
  if(event.target.matches('[data-point-name]'))draft.pontos[Number(event.target.dataset.pointName)].nome=event.target.value;
 });
