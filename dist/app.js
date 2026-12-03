@@ -24,10 +24,52 @@ const seed = {
  ].map(r=>({...r,tracado:[r.pontos.map(p=>[p.lat,p.lng])]})),
  passageiros:[['Alice Ribeiro','r1','Operações'],['Bruno Nunes','r1','Manutenção'],['Camila Alves','r1','Operações'],['Daniel Silva','r2','Logística'],['Elisa Pereira','r2','Administrativo'],['Felipe Gomes','r2','Manutenção'],['Gabriela Dias','r3','Operações'],['Henrique Ramos','r3','Logística']].map(([nome,rota,setor],i)=>({id:'p'+i,nome,rota,setor,status:'Ativo'}))
 };
-const storageKey='mvv-rotas-transporte-v1';
-let db;
-try { db=JSON.parse(localStorage.getItem(storageKey)) || structuredClone(seed); }
-catch { db=structuredClone(seed); }
+const storageKey='mvv-rotas-transporte-v2', legacyKey='mvv-rotas-transporte-v1';
+const newId = () => globalThis.crypto?.randomUUID?.() || 'id-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
+const plain = value => value!==null && typeof value==='object' && !Array.isArray(value);
+const sameName = (a,b) => String(a??'').trim().toLowerCase()===String(b??'').trim().toLowerCase();
+// Valida a estrutura salva e converte dados antigos (v1) para o formato atual.
+function normalizeData(data, legacy=false){
+ if(!plain(data)||!['motoristas','rotas','passageiros'].every(key=>Array.isArray(data[key])))return null;
+ const records = key => data[key].filter(item=>plain(item)&&item.id!==undefined&&item.id!=='').map(item=>({...item,id:String(item.id),nome:String(item.nome??''),status:String(item.status??'')}));
+ const motoristas=records('motoristas');
+ const rotas=records('rotas').map(route=>{
+  const model=legacy?seed.rotas.find(r=>r.id===route.id):null;
+  const pontos=(Array.isArray(route.pontos)?route.pontos:[]).filter(plain).map(point=>{
+   const {x,y,...rest}=point;
+   const stopData={...rest,nome:String(rest.nome??''),id:rest.id?String(rest.id):''};
+   if(!located(stopData)){
+    delete stopData.lat;delete stopData.lng;
+    const match=model?.pontos.find(p=>sameName(p.nome,stopData.nome));
+    if(match)Object.assign(stopData,{lat:match.lat,lng:match.lng,id:stopData.id||match.id});
+   }
+   return stopData;
+  });
+  const used=new Set();
+  pontos.forEach(point=>{if(!point.id||used.has(point.id))point.id=newId();used.add(point.id);});
+  let tracado=Array.isArray(route.tracado)?route.tracado.filter(segment=>Array.isArray(segment)&&segment.every(pos=>Array.isArray(pos)&&validCoordinate(pos[0],pos[1]))):[];
+  if(model&&!tracado.length&&pontos.length===model.pontos.length&&pontos.every((p,i)=>sameName(p.nome,model.pontos[i].nome)))tracado=structuredClone(model.tracado);
+  return {...route,codigo:String(route.codigo??''),saida:String(route.saida??''),pontos,tracado};
+ });
+ const passageiros=records('passageiros').map(passenger=>{
+  const route=rotas.find(r=>r.id===passenger.rota);
+  const parada=route?.pontos.some(p=>p.id===passenger.parada)?passenger.parada:'';
+  return {...passenger,rota:route?route.id:'',parada};
+ });
+ return {motoristas,rotas,passageiros};
+}
+function loadData(){
+ const read = key => {try{return JSON.parse(localStorage.getItem(key));}catch{return null;}};
+ const current=normalizeData(read(storageKey));
+ if(current)return current;
+ const migrated=normalizeData(read(legacyKey),true);
+ if(migrated){
+  try{localStorage.setItem(storageKey,JSON.stringify(migrated));localStorage.removeItem(legacyKey);}catch{}
+  return migrated;
+ }
+ return structuredClone(seed);
+}
+let db=loadData();
 const pages={
  painel:{nome:'Visão geral',url:'',icon:'th-large'},
  rotas:{nome:'Rotas',url:'/consulta',icon:'directions'},
@@ -169,7 +211,7 @@ function drawEditor(){
  if(draft?.pontos)displayMap($('#edit-map'),[{...draft,id:editing.id}],true);
 }
 function addPoint(point){
- draft.pontos.push({...point,nome:''});
+ draft.pontos.push({...point,id:newId(),nome:''});
  refreshPoints(draft.pontos.length-1);
 }
 function saveRecord(event){
@@ -189,7 +231,7 @@ function saveRecord(event){
   const count=db.passageiros.filter(p=>p.id!==id&&p.rota===values.rota&&p.status==='Ativo').length;
   if(count>=Number(route.vagas)){showError('A rota selecionada está lotada. Selecione outra rota ou aumente a capacidade.');return;}
  }
- const record={...values,id:id||crypto.randomUUID()};
+ const record={...values,id:id||newId()};
  if(type==='rotas'){
   const lastCode=Math.max(0,...db.rotas.map(r=>Number(r.codigo.split('-')[1])));
   record.codigo=draft.codigo||'ROT-'+String(lastCode+1).padStart(6,'0');
