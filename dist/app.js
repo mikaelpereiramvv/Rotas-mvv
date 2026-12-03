@@ -5,6 +5,9 @@ const escape = (value) => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&a
 const options = (items, value) => items.map(([id,name]) => '<option value="'+escape(id)+'" '+(id===value?'selected':'')+'>'+escape(name)+'</option>').join('');
 const action = (label, icon, attrs, kind='btn') => '<button type="button" class="'+kind+'" '+attrs+'>'+icons(icon)+label+'</button>';
 const iconButton = (label, icon, attrs) => action('',icon,'aria-label="'+label+'" title="'+label+'" '+attrs,'icon-btn');
+// Coordenadas demonstrativas na região de Arapiraca, Craíbas e Igaci (AL).
+const stop = (id,nome,lat,lng) => ({id,nome,lat,lng});
+const portaria = ['Portaria MVV',-9.65000,-36.73000];
 const seed = {
  motoristas:[
   {id:'m1',nome:'André Lima',cnh:'D',telefone:'(82) 90000-0101',status:'Ativo'},
@@ -14,11 +17,11 @@ const seed = {
   {id:'m5',nome:'João Rocha',cnh:'D',telefone:'(82) 90000-0105',status:'Inativo'}
  ],
  rotas:[
-  {id:'r1',codigo:'ROT-000001',nome:'Arapiraca · Unidade MVV',motorista:'m1',saida:'05:40',turno:'Manhã',veiculo:'Ônibus 01',vagas:32,status:'Ativa',pontos:[{x:.13,y:.70,nome:'Terminal Arapiraca'},{x:.29,y:.56,nome:'Ponto Primavera'},{x:.47,y:.43,nome:'Ponto Planalto'},{x:.66,y:.31,nome:'Portaria MVV'}]},
-  {id:'r2',codigo:'ROT-000002',nome:'Craíbas · Unidade MVV',motorista:'m2',saida:'06:10',turno:'Manhã',veiculo:'Micro-ônibus 02',vagas:20,status:'Ativa',pontos:[{x:.14,y:.26,nome:'Praça de Craíbas'},{x:.39,y:.19,nome:'Ponto Centro'},{x:.53,y:.25,nome:'Ponto Alto'},{x:.66,y:.31,nome:'Portaria MVV'}]},
-  {id:'r3',codigo:'ROT-000003',nome:'Igaci · Unidade MVV',motorista:'m3',saida:'13:20',turno:'Tarde',veiculo:'Micro-ônibus 03',vagas:20,status:'Ativa',pontos:[{x:.76,y:.79,nome:'Terminal Igaci'},{x:.60,y:.68,nome:'Ponto Lagoa'},{x:.66,y:.48,nome:'Ponto Leste'},{x:.66,y:.31,nome:'Portaria MVV'}]},
-  {id:'r4',codigo:'ROT-000004',nome:'Unidade MVV · Arapiraca',motorista:'m4',saida:'18:00',turno:'Noite',veiculo:'Ônibus 04',vagas:32,status:'Planejada',pontos:[{x:.66,y:.31,nome:'Portaria MVV'},{x:.43,y:.63,nome:'Ponto Primavera'},{x:.15,y:.80,nome:'Terminal Arapiraca'}]}
- ],
+  {id:'r1',codigo:'ROT-000001',nome:'Arapiraca · Unidade MVV',motorista:'m1',saida:'05:40',turno:'Manhã',veiculo:'Ônibus 01',vagas:32,status:'Ativa',pontos:[stop('r1-1','Terminal Arapiraca',-9.75250,-36.66120),stop('r1-2','Ponto Primavera',-9.73880,-36.67460),stop('r1-3','Ponto Planalto',-9.71520,-36.69380),stop('r1-4',...portaria)]},
+  {id:'r2',codigo:'ROT-000002',nome:'Craíbas · Unidade MVV',motorista:'m2',saida:'06:10',turno:'Manhã',veiculo:'Micro-ônibus 02',vagas:20,status:'Ativa',pontos:[stop('r2-1','Praça de Craíbas',-9.61800,-36.77000),stop('r2-2','Ponto Centro',-9.62240,-36.76390),stop('r2-3','Ponto Alto',-9.63460,-36.74870),stop('r2-4',...portaria)]},
+  {id:'r3',codigo:'ROT-000003',nome:'Igaci · Unidade MVV',motorista:'m3',saida:'13:20',turno:'Tarde',veiculo:'Micro-ônibus 03',vagas:20,status:'Ativa',pontos:[stop('r3-1','Terminal Igaci',-9.53700,-36.63400),stop('r3-2','Ponto Lagoa',-9.56950,-36.66280),stop('r3-3','Ponto Leste',-9.60820,-36.69940),stop('r3-4',...portaria)]},
+  {id:'r4',codigo:'ROT-000004',nome:'Unidade MVV · Arapiraca',motorista:'m4',saida:'18:00',turno:'Noite',veiculo:'Ônibus 04',vagas:32,status:'Planejada',pontos:[stop('r4-1',...portaria),stop('r4-2','Ponto Primavera',-9.73880,-36.67460),stop('r4-3','Terminal Arapiraca',-9.75250,-36.66120)]}
+ ].map(r=>({...r,tracado:[r.pontos.map(p=>[p.lat,p.lng])]})),
  passageiros:[['Alice Ribeiro','r1','Operações'],['Bruno Nunes','r1','Manutenção'],['Camila Alves','r1','Operações'],['Daniel Silva','r2','Logística'],['Elisa Pereira','r2','Administrativo'],['Felipe Gomes','r2','Manutenção'],['Gabriela Dias','r3','Operações'],['Henrique Ramos','r3','Logística']].map(([nome,rota,setor],i)=>({id:'p'+i,nome,rota,setor,status:'Ativo'}))
 };
 const storageKey='mvv-rotas-transporte-v1';
