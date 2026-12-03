@@ -85,6 +85,7 @@ const href = page => '#/rotas-transporte'+pages[page].url;
 const driver = id => db.motoristas.find(item=>item.id===id)?.nome || '-';
 const routeName = id => db.rotas.find(item=>item.id===id)?.nome || '-';
 const occupants = id => db.passageiros.filter(item=>item.rota===id && item.status==='Ativo').length;
+const codeNumber = code => {const match=/^ROT-(\d{1,15})$/.exec(String(code??'').trim());return match?Number(match[1]):0;};
 const routesOrdered = () => [...db.rotas].sort((a,b)=>a.saida.localeCompare(b.saida));
 let page='painel', selected='', query='', filter='', listPage=0, zoom=1, toastTimer, draft, editing;
 const root=$('#conteudo'), dialog=$('#editor'), form=$('#record-form');
@@ -233,7 +234,7 @@ function saveRecord(event){
  }
  const record={...values,id:id||newId()};
  if(type==='rotas'){
-  const lastCode=Math.max(0,...db.rotas.map(r=>Number(r.codigo.split('-')[1])));
+  const lastCode=Math.max(0,...db.rotas.map(r=>codeNumber(r.codigo)));
   record.codigo=draft.codigo||'ROT-'+String(lastCode+1).padStart(6,'0');
   record.vagas=Number(values.vagas);record.tracado=draft.tracado||[];
   record.pontos=draft.pontos.map(p=>({...p,nome:p.nome.trim()}));
