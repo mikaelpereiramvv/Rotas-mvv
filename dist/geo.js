@@ -12,7 +12,6 @@ function navigationLinks(p){
 const osmAttribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 const baseLayers={
  osm:{nome:'Ruas (OpenStreetMap)',url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',options:{maxZoom:19,attribution:osmAttribution}},
- carto:{nome:'Claro (CARTO Positron)',url:'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',options:{maxZoom:20,subdomains:'abcd',attribution:osmAttribution+' &copy; <a href="https://carto.com/attributions">CARTO</a>'}}, 
  topo:{nome:'Relevo (OpenTopoMap)',url:'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',options:{maxZoom:17,attribution:'Dados: '+osmAttribution+', SRTM | Estilo: &copy; <a href="https://opentopomap.org">OpenTopoMap</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC-BY-SA</a>)'}}
 };
 const baseLayerKey='mvv-rotas-camada-base';
