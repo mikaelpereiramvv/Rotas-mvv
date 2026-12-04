@@ -1,12 +1,10 @@
-# Publica a pasta dist/ no GitHub Pages a cada push na main.
+# Publica a pasta dist/ no GitHub Pages por acionamento manual.
 # Atenção: em repositórios PRIVADOS o GitHub Pages exige plano pago (Pro/Team/Enterprise).
 # No plano gratuito, torne o repositório público ou use Cloudflare Pages / Netlify / Vercel (veja o README).
 # Ative em Settings → Pages → Source: "GitHub Actions".
 name: Deploy no GitHub Pages
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
