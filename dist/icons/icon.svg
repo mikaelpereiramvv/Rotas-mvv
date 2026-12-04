@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Rotas MVV">
+  <rect width="512" height="512" rx="112" fill="#1D5735"/>
+  <path d="M140 392C250 400 170 250 300 238" fill="none" stroke="#fff" stroke-width="24" stroke-linecap="round" stroke-dasharray="20 42" stroke-dashoffset="-46"/>
+  <circle cx="140" cy="392" r="40" fill="#fff"/>
+  <circle cx="140" cy="392" r="16" fill="#1D5735"/>
+  <path d="M270 214h140l-70 116z" fill="#F1BE49"/>
+  <circle cx="340" cy="170" r="82" fill="#F1BE49"/>
+  <circle cx="340" cy="170" r="32" fill="#1D5735"/>
+</svg>
