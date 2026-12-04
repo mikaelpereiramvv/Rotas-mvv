@@ -91,7 +91,15 @@ function displayMap(el,routes,edit){
  routes.forEach(route=>{
   const ink=color(route.id);
   (route.tracado||[]).forEach(segment=>{
-   if(segment.length){L.polyline(segment,{color:ink,weight:4}).addTo(layer);bounds.push(...segment);}
+   if(!segment.length)return;
+   const line=L.polyline(segment,{color:ink,weight:4}).addTo(layer);bounds.push(...segment);
+   if(!edit){
+    const popup=document.createElement('div'),title=document.createElement('strong');
+    title.textContent=route.nome||'Rota';popup.append(title);
+    const metrics=routeMetrics(route);
+    if(metrics){const detail=document.createElement('div');detail.textContent='Percurso: '+metrics+' (estimativa)';popup.append(detail);}
+    line.bindPopup(popup);
+   }
   });
   route.pontos.forEach((p,i)=>{
    if(!located(p)){missing++;return;}
@@ -111,7 +119,7 @@ function placeGeo(lat,lng){
  if(!validCoordinate(lat,lng))return;
  if(document.querySelector('#geo-mode').value==='tracado'){
   draft.tracado??=[];const last=draft.tracado.at(-1);
-  draft.tracado.push(last?.length?[last.at(-1),[lat,lng]]:[[lat,lng]]);drawEditor();trackStatus();
+  draft.tracado.push(last?.length?[last.at(-1),[lat,lng]]:[[lat,lng]]);clearRouteMetrics();drawEditor();trackStatus();
  }else{document.querySelector('#geo-tip').textContent='';placeStop(lat,lng);return;}
  document.querySelector('#geo-tip').textContent='';
 }
@@ -142,7 +150,7 @@ document.addEventListener('change',async e=>{
   if(!input.isConnected||!dialog.open)return;
   const segments=Array.from(xml.querySelectorAll('trkseg,rte'),s=>Array.from(s.querySelectorAll('trkpt,rtept'),p=>[p.getAttribute('lat'),p.getAttribute('lon')].map(v=>v?.trim()?Number(v):NaN)));
   if(xml.querySelector('parsererror')||!segments.length||segments.some(s=>s.length<2||s.some(p=>!validCoordinate(...p)))||segments.reduce((n,s)=>n+s.length,0)>20000)throw Error('Use um GPX com trilha ou rota válida e até 20.000 pontos.');
-  draft.tracado=segments;drawEditor();trackStatus();geoViews.get(true).map.fitBounds(segments.flat(),{maxZoom:16});$('#geo-tip').textContent='Traçado importado. Salve a rota para confirmar.';
+  draft.tracado=segments;clearRouteMetrics();drawEditor();trackStatus();geoViews.get(true).map.fitBounds(segments.flat(),{maxZoom:16});$('#geo-tip').textContent='Traçado importado. Salve a rota para confirmar.';
  }catch(err){if(input.isConnected)$('#geo-tip').textContent=err.message;}
  input.value='';
 });

@@ -139,3 +139,81 @@ document.addEventListener('keydown',event=>{
  // Busca só com Enter ou botão (nada de consulta a cada tecla), sem enviar o formulário da rota.
  if(event.key==='Enter'&&event.target.id==='geo-q'){event.preventDefault();searchAddress();}
 });
+
+// OSRM: servidor PÚBLICO DE DEMONSTRAÇÃO, apenas para uso leve (sem garantia de disponibilidade e
+// limitado a cerca de 1 requisição por segundo). https://github.com/Project-OSRM/osrm-backend/wiki/Demo-server
+// Em produção, troque esta constante pelo endereço de um OSRM próprio (mesma API) ou adapte
+// osrmRoute() para o OpenRouteService (chave gratuita).
+const OSRM_BASE='https://router.project-osrm.org';
+const MAX_ROUTE_STOPS=25;
+const routeCache=new Map();
+let osrmNext=0,routedSignature='',metricsCleared=false;
+const stopSignature=points=>points.filter(located).map(p=>p.lat.toFixed(6)+','+p.lng.toFixed(6)).join(';');
+const hasMetrics=route=>Number.isFinite(route?.distanciaKm)&&Number.isFinite(route?.duracaoMin);
+function formatDistance(km){return km.toLocaleString('pt-BR',{minimumFractionDigits:km<10?1:0,maximumFractionDigits:1})+' km';}
+function formatDuration(min){
+ min=Math.max(1,Math.round(min));
+ if(min<60)return min+' min';
+ const h=Math.floor(min/60),m=min%60;
+ return h+' h'+(m?' '+String(m).padStart(2,'0')+' min':'');
+}
+function routeMetrics(route){return hasMetrics(route)?formatDistance(route.distanciaKm)+' · cerca de '+formatDuration(route.duracaoMin):'';}
+async function osrmRoute(stops){
+ const coords=stops.map(p=>p.lng.toFixed(6)+','+p.lat.toFixed(6)).join(';');
+ const url=OSRM_BASE+'/route/v1/driving/'+coords+'?overview=full&geometries=geojson';
+ if(routeCache.has(url))return routeCache.get(url);
+ if(navigator.onLine===false)throw Error('Sem conexão com a internet. Verifique a rede e tente novamente.');
+ const wait=osrmNext-Date.now();if(wait>0)await sleep(wait);
+ let response;
+ try{response=await fetchJson(url,'serviço de rotas',20000);}finally{osrmNext=Date.now()+1100;}
+ const {status,data}=response,best=data?.routes?.[0];
+ if(data?.code!=='Ok'||!best){
+  const known={NoRoute:'Não foi encontrado um caminho por ruas entre as paradas. Verifique se todas estão em vias acessíveis.',NoSegment:'Alguma parada está longe demais de uma via. Aproxime-a de uma rua e tente novamente.',TooBig:'Há paradas demais para o serviço de rotas.'}[data?.code];
+  throw Error(known||'O serviço de rotas não conseguiu calcular o caminho'+(status>=400?' (erro '+status+')':'')+'. Tente novamente mais tarde.');
+ }
+ const tracado=(best.geometry?.coordinates||[]).map(([lng,lat])=>[lat,lng]).filter(pos=>validCoordinate(...pos));
+ if(tracado.length<2||!Number.isFinite(best.distance)||!Number.isFinite(best.duration))throw Error('O serviço de rotas devolveu uma resposta inválida. Tente novamente mais tarde.');
+ const result={tracado,distanciaKm:Math.round(best.distance/100)/10,duracaoMin:Math.max(1,Math.round(best.duration/60))};
+ routeCache.set(url,result);
+ return result;
+}
+function routingTools(){
+ return '<div class="geo-route"><button type="button" class="btn" data-route-streets>'+icons('directions')+'Traçar pelas ruas</button>'+
+ '<p id="route-metrics" role="status"></p>'+
+ '<small class="muted">Liga as paradas pela ordem usando o servidor público de demonstração do OSRM (uso leve; tempo estimado para carro, sem trânsito). Dados © OpenStreetMap. O traçado atual é substituído.</small></div>';
+}
+// Chamado ao abrir o editor: considera o traçado salvo como atualizado em relação às paradas.
+function resetRouting(){routedSignature=hasMetrics(draft)?stopSignature(draft.pontos):'';metricsCleared=false;}
+// Traçado alterado à mão (desenho, desfazer ou GPX): a distância e a duração deixam de valer.
+function clearRouteMetrics(){
+ if(!draft)return;
+ if(hasMetrics(draft))metricsCleared=true;
+ delete draft.distanciaKm;delete draft.duracaoMin;routedSignature='';
+}
+function metricsStatus(){
+ const el=document.querySelector('#route-metrics');if(!el||!draft)return;
+ if(!hasMetrics(draft)){el.textContent=metricsCleared?'Traçado alterado manualmente: a distância e a duração estimadas foram removidas.':'';return;}
+ const stale=routedSignature&&routedSignature!==stopSignature(draft.pontos);
+ el.textContent='Percurso pelas ruas: '+routeMetrics(draft)+(stale?'. As paradas mudaram desde o último cálculo: use “Traçar pelas ruas” para atualizar.':'.');
+}
+async function traceStreets(button){
+ const el=document.querySelector('#route-metrics'),stops=draft.pontos.filter(located);
+ if(stops.length<2){el.textContent='Marque pelo menos duas paradas com localização para traçar pelas ruas.';return;}
+ if(stops.length>MAX_ROUTE_STOPS){el.textContent='O traçado automático aceita até '+MAX_ROUTE_STOPS+' paradas.';return;}
+ const owner=draft,signature=stopSignature(draft.pontos),skipped=draft.pontos.length-stops.length;
+ button.disabled=true;button.setAttribute('aria-busy','true');el.textContent='Calculando o caminho pelas ruas…';
+ try{
+  const result=await osrmRoute(stops);
+  if(draft!==owner||!dialog.open)return;
+  draft.tracado=[result.tracado.map(pos=>[...pos])];draft.distanciaKm=result.distanciaKm;draft.duracaoMin=result.duracaoMin;
+  routedSignature=signature;metricsCleared=false;
+  drawEditor();trackStatus();
+  geoViews.get(true)?.map.fitBounds(result.tracado,{padding:[16,16],maxZoom:16});
+  if(skipped)el.textContent+=' '+plural(skipped,'parada sem localização foi ignorada.','paradas sem localização foram ignoradas.');
+ }catch(err){if(draft===owner)el.textContent=err.message;}
+ finally{button.disabled=false;button.removeAttribute('aria-busy');}
+}
+document.addEventListener('click',event=>{
+ const button=event.target.closest('button[data-route-streets]');
+ if(button&&!button.disabled)traceStreets(button);
+});
