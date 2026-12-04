@@ -112,10 +112,20 @@ function placeGeo(lat,lng){
  if(document.querySelector('#geo-mode').value==='tracado'){
   draft.tracado??=[];const last=draft.tracado.at(-1);
   draft.tracado.push(last?.length?[last.at(-1),[lat,lng]]:[[lat,lng]]);drawEditor();trackStatus();
- }else if(pendingPoint!==null){
-  Object.assign(draft.pontos[pendingPoint],{lat,lng});const index=pendingPoint;pendingPoint=null;refreshPoints(index);
- }else addPoint({lat,lng});
+ }else{document.querySelector('#geo-tip').textContent='';placeStop(lat,lng);return;}
  document.querySelector('#geo-tip').textContent='';
+}
+// Adiciona uma parada (ou reposiciona a parada pendente) e sugere um nome quando ela estiver sem nome.
+function placeStop(lat,lng,nome=''){
+ let index;
+ if(pendingPoint!==null){
+  index=pendingPoint;pendingPoint=null;const point=draft.pontos[index];
+  Object.assign(point,{lat,lng});if(!point.nome.trim()&&nome)point.nome=nome;
+  refreshPoints(index);
+ }else{addPoint({lat,lng,nome});index=draft.pontos.length-1;}
+ const point=draft.pontos[index];
+ if(!point.nome.trim())suggestStopName(point);
+ return index;
 }
 function insertCoords(){
  const lat=$('#geo-lat'),lng=$('#geo-lng');

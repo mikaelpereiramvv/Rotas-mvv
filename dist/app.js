@@ -209,7 +209,7 @@ function openEditor(type,id){
  fields+=selectField('Status *','status',optionValues(statuses),draft.status);
  form.innerHTML='<div class="dialog-head"><h2 id="editor-title">'+(current?'Editar ':'Cadastrar ')+singular[type]+'</h2>'+iconButton('Fechar formulário','times','data-close')+'</div>'+
  '<div class="dialog-body"><p class="muted" style="margin-bottom:8px">* Campos obrigatórios</p><div class="form-grid">'+fields+'</div>'+
- (type==='rotas'?'<section class="stops"><h2>Paradas do itinerário *</h2><p class="muted">Clique no mapa para marcar uma parada ou informe suas coordenadas. Use o ícone de localização para reposicionar uma parada.</p>'+mapFrame('edit-map')+geoEditorTools()+'<ol class="points" id="points"></ol></section>':'')+
+ (type==='rotas'?'<section class="stops"><h2>Paradas do itinerário *</h2><p class="muted">Clique no mapa para marcar uma parada ou informe suas coordenadas. Use o ícone de localização para reposicionar uma parada.</p>'+geoSearchTools()+mapFrame('edit-map')+geoEditorTools()+'<ol class="points" id="points"></ol></section>':'')+
  '<p class="err" id="form-error" role="alert"></p></div><div class="dialog-foot"><div class="foot-actions">'+(current?action('Excluir','trash','data-delete','btn danger'):'')+action('Cancelar','times','data-close')+'<button type="submit" class="btn primary">'+icons('check')+'Salvar '+singular[type]+'</button></div>'+
  '<div class="confirm" id="confirm" role="group" aria-labelledby="confirm-text" hidden><p id="confirm-text" role="alert"></p><div class="confirm-actions" id="confirm-actions"></div></div></div>';
  dialog.showModal();
@@ -220,7 +220,7 @@ function openEditor(type,id){
 }
 function refreshPoints(focusIndex){
  const points=$('#points');
- points.innerHTML=draft.pontos.map((p,i)=>'<li><span class="point-num">'+(i+1)+'</span><label><span class="muted">Nome da parada '+(i+1)+' *</span><input aria-label="Nome da parada '+(i+1)+'" data-point-name="'+i+'" required maxlength="80" value="'+escape(p.nome)+'"><small>'+positionLabel(p)+'</small></label>'+iconButton('Localizar parada '+(i+1),'map-marker','data-locate="'+i+'"')+
+ points.innerHTML=draft.pontos.map((p,i)=>'<li><span class="point-num">'+(i+1)+'</span><label><span class="muted">Nome da parada '+(i+1)+' *</span><input aria-label="Nome da parada '+(i+1)+'" data-point-name="'+i+'" data-stop-id="'+escape(p.id)+'" placeholder="'+(suggesting.has(p.id)?'Buscando nome sugerido…':'')+'" required maxlength="80" value="'+escape(p.nome)+'"><small>'+positionLabel(p)+'</small></label>'+iconButton('Localizar parada '+(i+1),'map-marker','data-locate="'+i+'"')+
  iconButton('Subir parada '+(i+1),'arrow-up','data-move="'+i+'" data-offset="-1" '+(i?'':'disabled'))+
  iconButton('Descer parada '+(i+1),'arrow-down','data-move="'+i+'" data-offset="1" '+(i+1<draft.pontos.length?'':'disabled'))+
  iconButton('Remover parada '+(i+1),'trash','data-remove="'+i+'"')+'</li>').join('');
@@ -231,7 +231,7 @@ function drawEditor(){
  if(draft?.pontos)displayMap($('#edit-map'),[{...draft,id:editing.id}],true);
 }
 function addPoint(point){
- draft.pontos.push({...point,id:newId(),nome:''});
+ draft.pontos.push({nome:'',...point,id:newId()});
  refreshPoints(draft.pontos.length-1);
 }
 const showError = message => {const el=$('#form-error');if(el)el.textContent=message;};
