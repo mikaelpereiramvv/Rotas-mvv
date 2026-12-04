@@ -1,10 +1,10 @@
 'use strict';
 // Service worker do Rotas MVV: funcionamento offline do aplicativo e cache leve de blocos de mapa.
-// Ao alterar qualquer arquivo listado em SHELL, aumente VERSION para que os clientes atualizem o cache.
-const VERSION = 'v3';
+// A publicação incorpora o identificador da versão. Para testes locais, altere VERSION ao trocar os arquivos do SHELL.
+const VERSION = 'v4';
 const PREFIX = 'rotas-mvv-';
 const SHELL_CACHE = PREFIX + 'app-' + VERSION;
-const TILE_CACHE = PREFIX + 'mapas-' + VERSION;
+const TILE_CACHE = PREFIX + 'mapas-v3';
 const SHELL = [
   './',
   'index.html',
@@ -59,41 +59,20 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin === self.location.origin) {
-    if (!SHELL.some(path => new URL(path, self.registration.scope).href === url.href)) return;
-    if (request.mode === 'navigate') event.respondWith(networkFirst(event));
-    else event.respondWith(staleWhileRevalidate(event));
+    const resource = url.origin + url.pathname;
+    if (!SHELL.some(path => new URL(path, self.registration.scope).href === resource)) return;
+    event.respondWith(serveShell(request));
     return;
   }
   if (url.protocol === 'https:' && TILE_HOSTS.some(host => host.test(url.hostname))) event.respondWith(tile(event));
 });
 
-// Páginas: rede primeiro (conteúdo atualizado); sem conexão, usa a cópia guardada.
-async function networkFirst(event) {
+// O HTML e os arquivos vêm da mesma versão instalada. Um novo worker só assume
+// depois de baixar o próximo conjunto completo de arquivos.
+async function serveShell(request) {
   const cache = await caches.open(SHELL_CACHE);
-  try {
-    const response = await fetch(event.request);
-    const page = new URL(event.request.url).pathname;
-    if (response.ok && /\/(index\.html)?$/.test(page)) event.waitUntil(cache.put('index.html', response.clone()));
-    return response;
-  } catch (err) {
-    return (await cache.match(event.request, { ignoreSearch: true })) || (await cache.match('index.html')) || Response.error();
-  }
-}
-
-// Arquivos do próprio site: responde do cache e atualiza em segundo plano.
-async function staleWhileRevalidate(event) {
-  const cache = await caches.open(SHELL_CACHE);
-  const cached = await cache.match(event.request, { ignoreSearch: true });
-  const update = fetch(event.request)
-    .then(response => {
-      if (response.ok && response.type === 'basic') return cache.put(event.request, response.clone()).then(() => response);
-      return response;
-    });
-  if (cached) {
-    event.waitUntil(update.catch(() => {}));
-    return cached;
-  }
-  return update;
+  const key = request.mode === 'navigate' ? 'index.html' : request;
+  return (await cache.match(key, { ignoreSearch: true })) || fetch(request);
 }
 
 // Blocos de mapa: cache primeiro, com validade de 7 dias e no máximo MAX_TILES entradas.
