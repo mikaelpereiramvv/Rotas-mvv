@@ -35,7 +35,7 @@ test('netlify.toml e dist/_headers definem os mesmos cabeçalhos', () => {
   expect(Object.keys(netlify)).toEqual(['/*', '/sw.js', '/manifest.webmanifest']);
   expect(cloudflareHeaders()).toEqual(netlify);
   const csp = netlify['/*']['content-security-policy'];
-  for (const host of ['tile.openstreetmap.org', '*.basemaps.cartocdn.com', '*.tile.opentopomap.org', 'nominatim.openstreetmap.org', 'router.project-osrm.org']) {
+  for (const host of ['tile.openstreetmap.org', '*.tile.opentopomap.org', 'nominatim.openstreetmap.org', 'router.project-osrm.org']) {
     expect(csp).toContain('https://' + host);
   }
   expect(csp).toContain("script-src 'self';");
@@ -63,12 +63,12 @@ test.describe('com a Content-Security-Policy de produção', () => {
     await page.getByRole('combobox', { name: 'Itinerário' }).selectOption({ label: 'Arapiraca · Unidade MVV' });
     await expect(page.getByRole('heading', { level: 2, name: 'Arapiraca · Unidade MVV' })).toBeVisible();
 
-    // Troca de camada (CARTO e OpenTopoMap).
+    // Troca de camada (OpenStreetMap e OpenTopoMap).
     await page.locator('#route-map .leaflet-control-layers').hover();
     await page.getByRole('radio', { name: 'Relevo (OpenTopoMap)' }).check();
-    await page.getByRole('radio', { name: 'Claro (CARTO Positron)' }).check();
+    await page.getByRole('radio', { name: 'Ruas (OpenStreetMap)' }).check();
     await expect.poll(() => externalRequests.some(url => url.includes('opentopomap.org'))).toBe(true);
-    await expect.poll(() => externalRequests.some(url => url.includes('basemaps.cartocdn.com'))).toBe(true);
+    await expect.poll(() => externalRequests.some(url => url.includes('tile.openstreetmap.org'))).toBe(true);
 
     await page.getByRole('button', { name: 'Editar rota' }).click();
     const dialog = page.getByRole('dialog', { name: 'Editar rota' });
