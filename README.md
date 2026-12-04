@@ -17,7 +17,7 @@ Protótipo web para o setor de transporte cadastrar e consultar as **rotas de ô
 
 **Mapas e integrações (gratuitas e sem chave)**
 
-- Mapas com Leaflet e camadas de fundo OpenStreetMap, CARTO Positron e OpenTopoMap (a escolha fica salva).
+- Mapas com Leaflet e camadas de fundo OpenStreetMap e OpenTopoMap (a escolha fica salva).
 - Botão **Minha localização** (geolocalização do aparelho; só em HTTPS ou `localhost`).
 - Paradas marcadas clicando no mapa, por coordenadas, pela localização atual ou pela **busca de endereços** (Nominatim), com **sugestão automática do nome** da parada.
 - **Traçado pelas ruas** com o OSRM, com distância e duração estimadas; desenho manual do traçado e importação de trilhas **GPX**.
@@ -67,7 +67,7 @@ O site é a pasta `dist/` como está: **não há comando de build**.
 | **Cloudflare Pages** (recomendado para repositório privado) | Workers & Pages → Create → Pages → conectar o GitHub e escolher o repositório. Framework: *None*; comando de build: vazio; diretório de saída: `dist`. | Plano gratuito com repositório privado. Usa os cabeçalhos de `dist/_headers`. |
 | **Netlify** | Add new site → Import from Git. As configurações vêm de `netlify.toml` (`publish = "dist"`, sem build). | Plano gratuito com repositório privado. Usa os cabeçalhos de `netlify.toml` (e também lê `dist/_headers`, que tem o mesmo conteúdo). |
 | **Vercel** | Add New → Project → importar o repositório. Framework: *Other*; Build Command: vazio (sobrescrever); Output Directory: `dist`. | Plano Hobby gratuito (uso não comercial). Os cabeçalhos de segurança não são aplicados sem um `vercel.json`. |
-| **GitHub Pages** | Settings → Pages → Source: *GitHub Actions*. O workflow `.github/workflows/pages.yml` publica `dist/` a cada push na `main`. | **Em repositório privado exige plano pago.** No plano gratuito, só com o repositório público. Não permite cabeçalhos HTTP próprios. |
+| **GitHub Pages** | Settings → Pages → Source: *GitHub Actions*. O workflow `.github/workflows/pages.yml` publica `dist/` por acionamento manual. | **Em repositório privado exige plano pago.** No plano gratuito, só com o repositório público. Não permite cabeçalhos HTTP próprios. |
 
 A hospedagem configurada em `.openai/hosting.json` também aponta para `dist/` e continua válida.
 
@@ -86,7 +86,7 @@ Depois da primeira visita o app abre sem internet. Ao publicar uma nova versão,
 ## Armazenamento dos dados
 
 - Todos os cadastros ficam **somente no `localStorage` do navegador** (chave `mvv-rotas-transporte-v2`). Não há servidor nem sincronização: cada navegador/aparelho tem seus próprios dados, e limpar os dados do site apaga os cadastros. Os dados de demonstração são recriados quando não há nada salvo.
-- **LGPD:** nomes e telefones de motoristas e passageiros são **dados pessoais**. Neste protótipo eles não saem do aparelho, mas qualquer pessoa com acesso ao navegador consegue vê-los. Antes de usar com dados reais, defina a base legal e a finalidade, informe os titulares, restrinja o acesso (autenticação) e prefira dados mínimos (por exemplo, sem telefone pessoal). Não use dados reais em ambientes públicos de demonstração.
+- **LGPD:** nomes e telefones de motoristas e passageiros são **dados pessoais**. Os cadastros ficam no navegador. Compartilhar um itinerário inclui o nome do motorista. As buscas e os cálculos de rota enviam endereços ou coordenadas ao provedor selecionado, mas qualquer pessoa com acesso ao navegador consegue vê-los. Antes de usar com dados reais, defina a base legal e a finalidade, informe os titulares, restrinja o acesso (autenticação) e prefira dados mínimos (por exemplo, sem telefone pessoal). Não use dados reais em ambientes públicos de demonstração.
 - As buscas de endereço enviam ao Nominatim apenas o texto pesquisado ou as coordenadas da parada; o traçado envia ao OSRM só as coordenadas das paradas. Nenhum nome de pessoa é enviado a serviços externos.
 
 ## Serviços externos gratuitos e limites
@@ -96,7 +96,6 @@ Todos são gratuitos, sem chave de API, mantidos por comunidades ou empresas com
 | Serviço | Uso no app | Política e limites |
 | --- | --- | --- |
 | [Blocos do OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/) | Camada *Ruas* | Uso leve, com atribuição visível. **Proibido baixar blocos em massa** (o service worker só guarda os blocos já vistos, até 300, por 7 dias). Sem garantia de disponibilidade. |
-| [CARTO basemaps](https://github.com/CartoDB/basemap-styles) | Camada *Claro* | Uso gratuito limitado (não comercial / baixo volume) com atribuição a CARTO e OpenStreetMap; uso empresarial pode exigir licença. |
 | [OpenTopoMap](https://opentopomap.org/about) | Camada *Relevo* | Servidor comunitário, CC-BY-SA, uso leve; zoom máximo 17. |
 | [Nominatim](https://operations.osmfoundation.org/policies/nominatim/) | Busca de endereços e sugestão de nome da parada | **No máximo 1 requisição por segundo**, sem autocompletar a cada tecla, resultados em cache e atribuição. O app segue isso (fila com intervalo de 1,1 s, busca só com Enter/botão, cache em memória). O service worker nunca guarda respostas. |
 | [OSRM (servidor de demonstração)](https://github.com/Project-OSRM/osrm-backend/wiki/Demo-server) | Traçado pelas ruas, distância e duração | Apenas para testes e uso leve, cerca de 1 requisição por segundo, **sem garantia de disponibilidade**. Em produção, troque `OSRM_BASE` em `dist/services.js` por um OSRM próprio ou adapte para o OpenRouteService (chave gratuita). |
