@@ -1,0 +1,40 @@
+# Publica a pasta dist/ no GitHub Pages a cada push na main.
+# Atenção: em repositórios PRIVADOS o GitHub Pages exige plano pago (Pro/Team/Enterprise).
+# No plano gratuito, torne o repositório público ou use Cloudflare Pages / Netlify / Vercel (veja o README).
+# Ative em Settings → Pages → Source: "GitHub Actions".
+name: Deploy no GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configurar o Pages
+        uses: actions/configure-pages@v6
+
+      - name: Empacotar dist/
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+      - name: Publicar
+        id: deployment
+        uses: actions/deploy-pages@v5
