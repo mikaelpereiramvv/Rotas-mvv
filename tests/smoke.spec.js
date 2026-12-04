@@ -176,3 +176,13 @@ test('impede excluir motorista atribuído a uma rota', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Cancelar' }).click();
   await expect(dialog).toBeHidden();
 });
+
+test('preserva os embarques ao cancelar a remoção de uma parada vinculada', async ({ page }) => {
+  await page.goto(pagePath.rotas);
+  await page.getByRole('button', { name: 'Editar rota: Arapiraca · Unidade MVV', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Remover parada 1', exact: true }).click();
+  await expect(dialog.getByText(/sem parada de embarque/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Voltar', exact: true }).click();
+  await expect(dialog.getByRole('textbox', { name: 'Nome da parada 1', exact: true })).toHaveValue('Terminal Arapiraca');
+});
