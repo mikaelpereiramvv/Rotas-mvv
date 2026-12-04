@@ -49,7 +49,9 @@ function normalizeData(data, legacy=false){
   pontos.forEach(point=>{if(!point.id||used.has(point.id))point.id=newId();used.add(point.id);});
   let tracado=Array.isArray(route.tracado)?route.tracado.filter(segment=>Array.isArray(segment)&&segment.every(pos=>Array.isArray(pos)&&validCoordinate(pos[0],pos[1]))):[];
   if(model&&!tracado.length&&pontos.length===model.pontos.length&&pontos.every((p,i)=>sameName(p.nome,model.pontos[i].nome)))tracado=structuredClone(model.tracado);
-  return {...route,codigo:String(route.codigo??''),saida:String(route.saida??''),pontos,tracado};
+  const normalized={...route,codigo:String(route.codigo??''),saida:String(route.saida??''),pontos,tracado};
+  if(!(hasMetrics(route)&&route.distanciaKm>=0&&route.duracaoMin>=0)){delete normalized.distanciaKm;delete normalized.duracaoMin;}
+  return normalized;
  });
  const passageiros=records('passageiros').map(passenger=>{
   const route=rotas.find(r=>r.id===passenger.rota);
@@ -160,7 +162,7 @@ function mapPage(){
  return heading('Mapa de rotas','Selecione um itinerário para consultar suas paradas na ordem de embarque.',route?action('Editar rota','pencil','data-edit="rotas" data-id="'+route.id+'"','btn primary'):'')+
  '<div class="overview"><section class="panel"><div class="panel-head"><h2>Trajetos e paradas</h2><label class="map-select">Itinerário<select id="map-select">'+options([['','Todas as rotas'],...db.rotas.map(r=>[r.id,r.nome])],selected)+'</select></label></div>'+mapFrame('route-map',true)+'</section>'+
  '<section class="panel"><div class="panel-head"><h2>'+(route?escape(route.nome):'Itinerários cadastrados')+'</h2>'+(route?badge(route.status):'')+'</div>'+(route?
- '<div class="detail"><p><strong>Saída</strong> '+escape(route.saida)+' · '+escape(route.turno)+'</p><p><strong>Motorista</strong> '+escape(driver(route.motorista))+'</p><p><strong>Ocupação</strong> '+occupants(route.id)+' de '+escape(route.vagas)+' vagas</p>'+unassignedNote(route.id)+'</div><ol class="itinerary">'+route.pontos.map((p,i)=>'<li><span class="point-num">'+(i+1)+'</span><div>'+escape(p.nome)+'<small class="boarding">'+icons('users')+plural(boarding(route.id,p.id),'passageiro embarca','passageiros embarcam')+' nesta parada</small>'+navigationLinks(p)+'</div></li>').join('')+'</ol>':
+ '<div class="detail"><p><strong>Saída</strong> '+escape(route.saida)+' · '+escape(route.turno)+'</p><p><strong>Motorista</strong> '+escape(driver(route.motorista))+'</p><p><strong>Ocupação</strong> '+occupants(route.id)+' de '+escape(route.vagas)+' vagas</p>'+(hasMetrics(route)?'<p><strong>Percurso</strong> '+escape(routeMetrics(route))+' <small>(estimativa)</small></p>':'')+unassignedNote(route.id)+'</div>'+shareActions(route)+'<ol class="itinerary">'+route.pontos.map((p,i)=>'<li><span class="point-num">'+(i+1)+'</span><div>'+escape(p.nome)+'<small class="boarding">'+icons('users')+plural(boarding(route.id,p.id),'passageiro embarca','passageiros embarcam')+' nesta parada</small>'+navigationLinks(p)+'</div></li>').join('')+'</ol>':
  '<ol class="itinerary">'+db.rotas.map(r=>'<li><span class="line-key" style="--route:'+color(r.id)+'"></span><button class="text-btn" data-map-select="'+r.id+'">'+escape(r.nome)+'</button></li>').join('')+'</ol>')+'</section></div>';
 }
 function render(){releaseMap(false);
@@ -194,6 +196,7 @@ function openEditor(type,id){
  editing={type,id:current?.id};
  draft=structuredClone(current||{status:type==='rotas'?'Planejada':'Ativo',pontos:[]});
  pendingPoint=null;
+ if(type==='rotas')resetRouting();
  const statuses=type==='rotas'?['Ativa','Planejada','Inativa']:['Ativo','Inativo'];
  let fields=field('Nome *','nome',draft.nome,'text','required maxlength="100"');
  if(type==='rotas')fields+=
@@ -209,7 +212,7 @@ function openEditor(type,id){
  fields+=selectField('Status *','status',optionValues(statuses),draft.status);
  form.innerHTML='<div class="dialog-head"><h2 id="editor-title">'+(current?'Editar ':'Cadastrar ')+singular[type]+'</h2>'+iconButton('Fechar formulário','times','data-close')+'</div>'+
  '<div class="dialog-body"><p class="muted" style="margin-bottom:8px">* Campos obrigatórios</p><div class="form-grid">'+fields+'</div>'+
- (type==='rotas'?'<section class="stops"><h2>Paradas do itinerário *</h2><p class="muted">Clique no mapa para marcar uma parada ou informe suas coordenadas. Use o ícone de localização para reposicionar uma parada.</p>'+mapFrame('edit-map')+geoEditorTools()+'<ol class="points" id="points"></ol></section>':'')+
+ (type==='rotas'?'<section class="stops"><h2>Paradas do itinerário *</h2><p class="muted">Busque um endereço, clique no mapa ou informe as coordenadas para marcar uma parada. Use o ícone de localização para reposicionar uma parada.</p>'+geoSearchTools()+mapFrame('edit-map')+routingTools()+geoEditorTools()+'<ol class="points" id="points"></ol></section>':'')+
  '<p class="err" id="form-error" role="alert"></p></div><div class="dialog-foot"><div class="foot-actions">'+(current?action('Excluir','trash','data-delete','btn danger'):'')+action('Cancelar','times','data-close')+'<button type="submit" class="btn primary">'+icons('check')+'Salvar '+singular[type]+'</button></div>'+
  '<div class="confirm" id="confirm" role="group" aria-labelledby="confirm-text" hidden><p id="confirm-text" role="alert"></p><div class="confirm-actions" id="confirm-actions"></div></div></div>';
  dialog.showModal();
@@ -220,7 +223,7 @@ function openEditor(type,id){
 }
 function refreshPoints(focusIndex){
  const points=$('#points');
- points.innerHTML=draft.pontos.map((p,i)=>'<li><span class="point-num">'+(i+1)+'</span><label><span class="muted">Nome da parada '+(i+1)+' *</span><input aria-label="Nome da parada '+(i+1)+'" data-point-name="'+i+'" required maxlength="80" value="'+escape(p.nome)+'"><small>'+positionLabel(p)+'</small></label>'+iconButton('Localizar parada '+(i+1),'map-marker','data-locate="'+i+'"')+
+ points.innerHTML=draft.pontos.map((p,i)=>'<li><span class="point-num">'+(i+1)+'</span><label><span class="muted">Nome da parada '+(i+1)+' *</span><input aria-label="Nome da parada '+(i+1)+'" data-point-name="'+i+'" data-stop-id="'+escape(p.id)+'" placeholder="'+(suggesting.has(p.id)?'Buscando nome sugerido…':'')+'" required maxlength="80" value="'+escape(p.nome)+'"><small>'+positionLabel(p)+'</small></label>'+iconButton('Localizar parada '+(i+1),'map-marker','data-locate="'+i+'"')+
  iconButton('Subir parada '+(i+1),'arrow-up','data-move="'+i+'" data-offset="-1" '+(i?'':'disabled'))+
  iconButton('Descer parada '+(i+1),'arrow-down','data-move="'+i+'" data-offset="1" '+(i+1<draft.pontos.length?'':'disabled'))+
  iconButton('Remover parada '+(i+1),'trash','data-remove="'+i+'"')+'</li>').join('');
@@ -228,10 +231,10 @@ function refreshPoints(focusIndex){
  if(focusIndex!==undefined) $('[data-point-name="'+focusIndex+'"]',form)?.focus();
 }
 function drawEditor(){
- if(draft?.pontos)displayMap($('#edit-map'),[{...draft,id:editing.id}],true);
+ if(draft?.pontos){displayMap($('#edit-map'),[{...draft,id:editing.id}],true);metricsStatus();}
 }
 function addPoint(point){
- draft.pontos.push({...point,id:newId(),nome:''});
+ draft.pontos.push({nome:'',...point,id:newId()});
  refreshPoints(draft.pontos.length-1);
 }
 const showError = message => {const el=$('#form-error');if(el)el.textContent=message;};
@@ -239,7 +242,7 @@ const plural = (count,one,many) => count+' '+(count===1?one:many);
 const nameList = records => records.map(r=>'“'+r.nome+'”').join(', ');
 const capitalize = text => text[0].toUpperCase()+text.slice(1);
 let confirmChoices=[], confirmReturn=null, pristine='';
-const snapshot = () => JSON.stringify([[...new FormData(form)],draft?.pontos||[],draft?.tracado||[]]);
+const snapshot = () => JSON.stringify([[...new FormData(form)],draft?.pontos||[],draft?.tracado||[],draft?.distanciaKm??null,draft?.duracaoMin??null]);
 // Fechar (Esc, Cancelar ou X) com alterações pede confirmação antes de descartar o rascunho.
 function requestClose(){
  if(!dialog.open)return;
@@ -335,6 +338,7 @@ function saveRecord(event){
   const lastCode=Math.max(0,...db.rotas.map(r=>codeNumber(r.codigo)));
   record.codigo=draft.codigo||'ROT-'+String(lastCode+1).padStart(6,'0');
   record.vagas=Number(values.vagas);record.tracado=draft.tracado||[];
+  if(hasMetrics(draft))Object.assign(record,{distanciaKm:draft.distanciaKm,duracaoMin:draft.duracaoMin});
   record.pontos=draft.pontos.map(p=>({...p,nome:p.nome.trim()}));
  }
  const store = (unlink=false) => {
@@ -390,7 +394,7 @@ form.addEventListener('click',event=>{
  }
  if(button?.hasAttribute('data-locate')){pendingPoint=Number(button.dataset.locate);setMode('parada');$('#geo-tip').textContent='Marque a posição de '+draft.pontos[pendingPoint].nome+' no mapa ou informe as coordenadas.';$('#edit-map').scrollIntoView({block:'center'});}
  if(button?.hasAttribute('data-coords'))insertCoords();
- if(button?.hasAttribute('data-undo')){draft.tracado?.pop();drawEditor();trackStatus();}
+ if(button?.hasAttribute('data-undo')){draft.tracado?.pop();clearRouteMetrics();drawEditor();trackStatus();}
 });
 document.addEventListener('click',event=>{
  const nav=event.target.closest('.nav-link');

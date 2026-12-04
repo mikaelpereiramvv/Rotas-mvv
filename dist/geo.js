@@ -8,6 +8,68 @@ function navigationLinks(p){
  const coord=p.lat+','+p.lng;
  return '<div class="nav-apps"><a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/dir/?api=1&amp;destination='+coord+'&amp;travelmode=driving">Google Maps</a><a target="_blank" rel="noopener noreferrer" href="https://www.waze.com/ul?ll='+coord+'&amp;navigate=yes">Waze</a></div>';
 }
+// Camadas de fundo gratuitas e sem chave. Não use blocos Esri/Google: exigem contrato ou chave.
+const osmAttribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+const baseLayers={
+ osm:{nome:'Ruas (OpenStreetMap)',url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',options:{maxZoom:19,attribution:osmAttribution}},
+ carto:{nome:'Claro (CARTO Positron)',url:'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',options:{maxZoom:20,subdomains:'abcd',attribution:osmAttribution+' &copy; <a href="https://carto.com/attributions">CARTO</a>'}}, 
+ topo:{nome:'Relevo (OpenTopoMap)',url:'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',options:{maxZoom:17,attribution:'Dados: '+osmAttribution+', SRTM | Estilo: &copy; <a href="https://opentopomap.org">OpenTopoMap</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC-BY-SA</a>)'}}
+};
+const baseLayerKey='mvv-rotas-camada-base';
+function storedBaseLayer(){try{const key=localStorage.getItem(baseLayerKey);return baseLayers[key]?key:'osm';}catch{return 'osm';}}
+function addBaseLayers(map,view,status){
+ const current=storedBaseLayer(),choices={};
+ Object.entries(baseLayers).forEach(([key,def])=>{
+  const layer=L.tileLayer(def.url,def.options).on('tileerror',()=>{view.tileError=true;status.textContent='Falha ao carregar o mapa de fundo. Verifique a conexão ou escolha outra camada. Os pontos cadastrados continuam disponíveis.';});
+  layer.baseKey=key;choices[def.nome]=layer;
+  if(key===current)layer.addTo(map);
+ });
+ const control=L.control.layers(choices,null,{position:'topright'}).addTo(map);
+ const toggle=control.getContainer().querySelector('.leaflet-control-layers-toggle');
+ if(toggle){toggle.title='Camadas do mapa';toggle.setAttribute('aria-label','Escolher camada do mapa');}
+ map.on('baselayerchange',e=>{
+  view.tileError=false;if(status.textContent.startsWith('Falha ao carregar o mapa'))status.textContent='';
+  try{localStorage.setItem(baseLayerKey,e.layer.baseKey);}catch{}
+ });
+}
+// Botão "Minha localização": centraliza o mapa na posição do aparelho (sem enviar dados a servidores).
+function locateControl(view,status){
+ const control=L.control({position:'topleft'});
+ control.onAdd=()=>{
+  const box=L.DomUtil.create('div','leaflet-bar geo-locate');
+  const button=L.DomUtil.create('button','',box);
+  button.type='button';button.title='Minha localização';button.setAttribute('aria-label','Mostrar minha localização no mapa');
+  button.innerHTML='<i class="pi pi-compass" aria-hidden="true"></i>';
+  L.DomEvent.disableClickPropagation(box);
+  button.addEventListener('click',async()=>{
+   button.disabled=true;status.textContent='Obtendo sua localização…';
+   try{const pos=await currentPosition();if(geoViews.get(false)!==view)return;showPosition(view,pos);status.textContent='Mapa centralizado na sua localização (precisão de cerca de '+Math.round(pos.accuracy)+' m).';}
+   catch(err){status.textContent=err.message;}
+   finally{button.disabled=false;}
+  });
+  return box;
+ };
+ return control;
+}
+function showPosition(view,pos){
+ view.locLayer.clearLayers();
+ const center=[pos.lat,pos.lng];
+ const circle=L.circle(center,{radius:pos.accuracy,color:'#254b62',weight:1,fillOpacity:.12,interactive:false}).addTo(view.locLayer);
+ L.circleMarker(center,{radius:7,color:'white',weight:2,fillColor:'#254b62',fillOpacity:1}).addTo(view.locLayer).bindPopup('Você está aqui (precisão de cerca de '+Math.round(pos.accuracy)+' m)');
+ view.map.fitBounds(circle.getBounds(),{maxZoom:16});
+}
+// Localização do aparelho com mensagens de erro em português.
+function currentPosition(){
+ return new Promise((resolve,reject)=>{
+  if(!window.isSecureContext)return reject(Error('A localização só funciona em conexão segura (HTTPS) ou em localhost.'));
+  if(!navigator.geolocation)return reject(Error('Este navegador não oferece localização.'));
+  navigator.geolocation.getCurrentPosition(
+   p=>resolve({lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy||0}),
+   err=>reject(Error(({1:'Permissão de localização negada. Libere o acesso à localização nas configurações do navegador.',2:'Não foi possível determinar sua localização. Verifique o GPS ou a conexão.',3:'A localização demorou demais para responder. Tente novamente.'})[err.code]||'Não foi possível obter sua localização.')),
+   {enableHighAccuracy:true,timeout:15000,maximumAge:60000}
+  );
+ });
+}
 function releaseMap(edit){geoViews.get(edit)?.map.remove();geoViews.delete(edit);}
 function displayMap(el,routes,edit){
  if(!el)return;
@@ -19,7 +81,9 @@ function displayMap(el,routes,edit){
   const map=L.map(el,{scrollWheelZoom:false}).setView([-9.67,-36.81],11);
   const layer=L.layerGroup().addTo(map);
   view={el,map,layer,tileError:false};geoViews.set(edit,view);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).on('tileerror',()=>{view.tileError=true;status.textContent='Falha ao carregar o mapa de ruas. Verifique a conexão. Os pontos cadastrados continuam disponíveis.';}).addTo(map);
+   addBaseLayers(map,view,status);
+  view.locLayer=L.layerGroup().addTo(map);
+  if(!edit)locateControl(view,status).addTo(map);
   if(edit)map.on('click',e=>placeGeo(e.latlng.lat,e.latlng.lng));
  }
  const {map,layer}=view;map.invalidateSize();layer.clearLayers();
@@ -27,7 +91,15 @@ function displayMap(el,routes,edit){
  routes.forEach(route=>{
   const ink=color(route.id);
   (route.tracado||[]).forEach(segment=>{
-   if(segment.length){L.polyline(segment,{color:ink,weight:4}).addTo(layer);bounds.push(...segment);}
+   if(!segment.length)return;
+   const line=L.polyline(segment,{color:ink,weight:4}).addTo(layer);bounds.push(...segment);
+   if(!edit){
+    const popup=document.createElement('div'),title=document.createElement('strong');
+    title.textContent=route.nome||'Rota';popup.append(title);
+    const metrics=routeMetrics(route);
+    if(metrics){const detail=document.createElement('div');detail.textContent='Percurso: '+metrics+' (estimativa)';popup.append(detail);}
+    line.bindPopup(popup);
+   }
   });
   route.pontos.forEach((p,i)=>{
    if(!located(p)){missing++;return;}
@@ -47,11 +119,21 @@ function placeGeo(lat,lng){
  if(!validCoordinate(lat,lng))return;
  if(document.querySelector('#geo-mode').value==='tracado'){
   draft.tracado??=[];const last=draft.tracado.at(-1);
-  draft.tracado.push(last?.length?[last.at(-1),[lat,lng]]:[[lat,lng]]);drawEditor();trackStatus();
- }else if(pendingPoint!==null){
-  Object.assign(draft.pontos[pendingPoint],{lat,lng});const index=pendingPoint;pendingPoint=null;refreshPoints(index);
- }else addPoint({lat,lng});
+  draft.tracado.push(last?.length?[last.at(-1),[lat,lng]]:[[lat,lng]]);clearRouteMetrics();drawEditor();trackStatus();
+ }else{document.querySelector('#geo-tip').textContent='';placeStop(lat,lng);return;}
  document.querySelector('#geo-tip').textContent='';
+}
+// Adiciona uma parada (ou reposiciona a parada pendente) e sugere um nome quando ela estiver sem nome.
+function placeStop(lat,lng,nome=''){
+ let index;
+ if(pendingPoint!==null){
+  index=pendingPoint;pendingPoint=null;const point=draft.pontos[index];
+  Object.assign(point,{lat,lng});if(!point.nome.trim()&&nome)point.nome=nome;
+  refreshPoints(index);
+ }else{addPoint({lat,lng,nome});index=draft.pontos.length-1;}
+ const point=draft.pontos[index];
+ if(!point.nome.trim())suggestStopName(point);
+ return index;
 }
 function insertCoords(){
  const lat=$('#geo-lat'),lng=$('#geo-lng');
@@ -68,7 +150,7 @@ document.addEventListener('change',async e=>{
   if(!input.isConnected||!dialog.open)return;
   const segments=Array.from(xml.querySelectorAll('trkseg,rte'),s=>Array.from(s.querySelectorAll('trkpt,rtept'),p=>[p.getAttribute('lat'),p.getAttribute('lon')].map(v=>v?.trim()?Number(v):NaN)));
   if(xml.querySelector('parsererror')||!segments.length||segments.some(s=>s.length<2||s.some(p=>!validCoordinate(...p)))||segments.reduce((n,s)=>n+s.length,0)>20000)throw Error('Use um GPX com trilha ou rota válida e até 20.000 pontos.');
-  draft.tracado=segments;drawEditor();trackStatus();geoViews.get(true).map.fitBounds(segments.flat(),{maxZoom:16});$('#geo-tip').textContent='Traçado importado. Salve a rota para confirmar.';
+  draft.tracado=segments;clearRouteMetrics();drawEditor();trackStatus();geoViews.get(true).map.fitBounds(segments.flat(),{maxZoom:16});$('#geo-tip').textContent='Traçado importado. Salve a rota para confirmar.';
  }catch(err){if(input.isConnected)$('#geo-tip').textContent=err.message;}
  input.value='';
 });
