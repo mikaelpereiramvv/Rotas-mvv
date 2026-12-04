@@ -136,3 +136,11 @@ Os scripts de `dist/` são clássicos (sem módulos) e compartilham funções pe
 ## Licença
 
 Ainda não definida pelo proprietário do repositório. As bibliotecas incluídas mantêm suas licenças: Leaflet (BSD-2-Clause, `dist/leaflet/LICENSE`) e PrimeIcons (MIT, `dist/primeicons-LICENSE.md`).
+
+## Gestão de ocupação
+
+Em **Ocupação**, compare capacidade, poltronas reservadas e vagas livres por rota. A categoria **Perto de lotar** começa em 80%. Cada rota pode definir sentido e arranjo visual (1+1, 1+2 ou 2+2). A numeração é ilustrativa e deve ser conferida com o veículo real.
+
+Em **Passageiros**, adicione uma viagem por rota e escolha a poltrona. A opção **Primeira livre** é automática. O sistema preserva os cadastros antigos e atribui poltronas livres aos vínculos legados. Para uma pessoa com mais de uma rota, localize a mesma parada residencial em todas elas. O vínculo de ida representa o embarque em casa e o de volta representa o desembarque. A tolerância entre os marcadores é de 25 metros.
+
+As alternativas consideram rotas ativas com vagas e parada a até 500 m em linha reta. Quando as duas rotas informam o sentido, ele deve coincidir. Confira horário e acesso ao ponto antes de transferir a pessoa.
