@@ -35,7 +35,7 @@ test('netlify.toml e dist/_headers definem os mesmos cabeçalhos', () => {
   expect(Object.keys(netlify)).toEqual(['/*', '/sw.js', '/manifest.webmanifest']);
   expect(cloudflareHeaders()).toEqual(netlify);
   const csp = netlify['/*']['content-security-policy'];
-  for (const host of ['tile.openstreetmap.org', '*.basemaps.cartocdn.com', '*.tile.opentopomap.org', 'nominatim.openstreetmap.org', 'router.project-osrm.org']) {
+  for (const host of ['tile.openstreetmap.org', '*.basemaps.cartocdn.com', '*.tile.opentopomap.org', 'nominatim.openstreetmap.org', 'router.project-osrm.org', '*.supabase.co']) {
     expect(csp).toContain('https://' + host);
   }
   expect(csp).toContain("script-src 'self';");
