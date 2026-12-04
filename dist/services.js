@@ -217,3 +217,75 @@ document.addEventListener('click',event=>{
  const button=event.target.closest('button[data-route-streets]');
  if(button&&!button.disabled)traceStreets(button);
 });
+
+// Compartilhamento do itinerário e exportação GPX (tudo gerado no navegador).
+const coordText=p=>p.lat.toFixed(6)+','+p.lng.toFixed(6);
+const MAX_LINK_WAYPOINTS=9; // limite de paradas intermediárias do link de rotas do Google Maps
+function directionsUrl(route){
+ const stops=route.pontos.filter(located);
+ if(stops.length<2)return '';
+ const params=new URLSearchParams({api:'1',origin:coordText(stops[0]),destination:coordText(stops.at(-1)),travelmode:'driving'});
+ const middle=stops.slice(1,-1).slice(0,MAX_LINK_WAYPOINTS);
+ if(middle.length)params.set('waypoints',middle.map(coordText).join('|'));
+ return 'https://www.google.com/maps/dir/?'+params;
+}
+function shareText(route){
+ const lines=['Itinerário: '+route.nome+(route.codigo?' ('+route.codigo+')':''),'Saída: '+route.saida+(route.turno?' · '+route.turno:''),'Motorista: '+driver(route.motorista)];
+ if(route.veiculo)lines.push('Veículo: '+route.veiculo);
+ if(hasMetrics(route))lines.push('Percurso: '+routeMetrics(route)+' (estimativa)');
+ lines.push('','Paradas:',...route.pontos.map((p,i)=>(i+1)+'. '+p.nome));
+ const url=directionsUrl(route);
+ if(url){
+  lines.push('','Trajeto no Google Maps: '+url);
+  if(route.pontos.filter(located).length-2>MAX_LINK_WAYPOINTS)lines.push('(O link inclui apenas as '+MAX_LINK_WAYPOINTS+' primeiras paradas intermediárias.)');
+ }
+ return lines.join('\n');
+}
+const whatsappUrl=route=>'https://wa.me/?text='+encodeURIComponent(shareText(route));
+function shareActions(route){
+ return '<div class="share-actions">'+action('Compartilhar itinerário','share-alt','data-share="'+escape(route.id)+'"')+
+ '<a class="btn" target="_blank" rel="noopener noreferrer" href="'+escape(whatsappUrl(route))+'" aria-label="Enviar itinerário pelo WhatsApp (abre em nova aba)">'+icons('whatsapp')+'WhatsApp</a>'+
+ action('Exportar GPX','download','data-gpx="'+escape(route.id)+'"')+'</div>';
+}
+async function copyText(text){
+ try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text);return true;}}catch{}
+ const area=document.createElement('textarea');
+ area.value=text;area.setAttribute('readonly','');area.style.cssText='position:fixed;top:-1000px;opacity:0';
+ const previous=document.activeElement;document.body.append(area);area.select();
+ let ok=false;try{ok=document.execCommand('copy');}catch{}
+ area.remove();previous?.focus?.({preventScroll:true});
+ return ok;
+}
+async function shareRoute(route){
+ const text=shareText(route);
+ if(navigator.share){
+  try{await navigator.share({title:'Itinerário '+route.nome,text});showToast('Itinerário compartilhado.');return;}
+  catch(err){if(err.name==='AbortError')return;}
+ }
+ showToast(await copyText(text)?'Itinerário copiado para a área de transferência. Cole na conversa ou no e-mail desejado.':'Não foi possível copiar o itinerário. Use o botão WhatsApp ou Exportar GPX.');
+}
+const xmlText=value=>String(value??'').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g,'').replace(/[<>&'"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;',"'":'&apos;','"':'&quot;'})[c]);
+function routeGpx(route){
+ const name=xmlText(route.nome||'Rota');
+ const wpts=route.pontos.map((p,i)=>located(p)?' <wpt lat="'+p.lat+'" lon="'+p.lng+'"><name>'+xmlText(p.nome||'Parada '+(i+1))+'</name><desc>Parada '+(i+1)+' · '+name+'</desc></wpt>':'').filter(Boolean);
+ const segments=(route.tracado||[]).filter(s=>s.length).map(s=>'  <trkseg>\n'+s.map(([lat,lng])=>'   <trkpt lat="'+lat+'" lon="'+lng+'"/>').join('\n')+'\n  </trkseg>');
+ return '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Rotas do Transporte MVV" xmlns="http://www.topografix.com/GPX/1/1">\n <metadata><name>'+name+'</name></metadata>\n'+
+  (wpts.length?wpts.join('\n')+'\n':'')+(segments.length?' <trk><name>'+name+'</name>\n'+segments.join('\n')+'\n </trk>\n':'')+'</gpx>\n';
+}
+function exportGpx(route){
+ if(!route.pontos.some(located)&&!(route.tracado||[]).some(s=>s.length)){showToast('Esta rota ainda não tem paradas localizadas nem traçado para exportar.');return;}
+ const blob=new Blob([routeGpx(route)],{type:'application/gpx+xml'});
+ const link=document.createElement('a');
+ link.href=URL.createObjectURL(blob);
+ link.download=String(route.codigo||route.nome||'rota').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^\w-]+/g,'-').replace(/^-+|-+$/g,'')+'.gpx';
+ document.body.append(link);link.click();link.remove();
+ setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+ showToast('Arquivo GPX gerado: '+link.download+'.');
+}
+document.addEventListener('click',event=>{
+ const button=event.target.closest('button[data-share],button[data-gpx]');
+ if(!button)return;
+ const route=db.rotas.find(r=>r.id===(button.dataset.share??button.dataset.gpx));
+ if(!route)return;
+ if(button.hasAttribute('data-share'))shareRoute(route);else exportGpx(route);
+});
