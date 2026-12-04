@@ -37,18 +37,18 @@ test('registra o service worker e abre sem conexão após a primeira visita', as
 
   // Com o service worker no controle, os blocos de mapa vistos passam a ser guardados (cache limitado).
   await page.reload();
-  await expect.poll(() => page.evaluate(async () => (await (await caches.open('rotas-mvv-mapas-v1')).keys()).length)).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(async () => (await (await caches.open('rotas-mvv-mapas-v2')).keys()).length)).toBeGreaterThan(0);
 
   const cached = await page.evaluate(async () => {
     const urls = [];
     for (const key of await caches.keys()) for (const req of await (await caches.open(key)).keys()) urls.push(req.url);
     return urls;
   });
-  for (const file of ['index.html', 'app.js', 'services.js', 'geo.js', 'style.css', 'leaflet/leaflet.js', 'fonts/primeicons.woff2', 'manifest.webmanifest']) {
+  for (const file of ['index.html', 'app.js', 'services.js', 'geo.js', 'storage.js', 'sync.js', 'dados.js', 'style.css', 'leaflet/leaflet.js', 'fonts/primeicons.woff2', 'manifest.webmanifest']) {
     expect(cached.some(url => url.endsWith('/' + file)), file).toBe(true);
   }
   // As APIs de endereços e rotas nunca são guardadas pelo service worker.
-  expect(cached.filter(url => /nominatim|osrm/.test(url))).toEqual([]);
+  expect(cached.filter(url => /nominatim|osrm|supabase/.test(url))).toEqual([]);
 
   await context.setOffline(true);
   await page.reload();

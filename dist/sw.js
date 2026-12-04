@@ -1,7 +1,7 @@
 'use strict';
 // Service worker do Rotas MVV: funcionamento offline do aplicativo e cache leve de blocos de mapa.
 // Ao alterar qualquer arquivo listado em SHELL, aumente VERSION para que os clientes atualizem o cache.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const PREFIX = 'rotas-mvv-';
 const SHELL_CACHE = PREFIX + 'app-' + VERSION;
 const TILE_CACHE = PREFIX + 'mapas-' + VERSION;
@@ -20,6 +20,9 @@ const SHELL = [
   'leaflet/images/marker-shadow.png',
   'geo.js',
   'services.js',
+  'storage.js',
+  'sync.js',
+  'dados.js',
   'app.js',
   'pwa.js',
   'manifest.webmanifest',
@@ -35,7 +38,9 @@ const TILE_HOSTS = [/^tile\.openstreetmap\.org$/, /^[a-d]\.basemaps\.cartocdn\.c
 const MAX_TILES = 300;
 const TILE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 const CACHED_AT = 'x-sw-cached-at';
-// Nominatim e OSRM NUNCA são interceptados: as consultas vão sempre direto à rede.
+// Nominatim, OSRM e Supabase NUNCA são interceptados: as consultas vão sempre direto à rede.
+// O Supabase (sincronização opcional) leva tokens de acesso e dados pessoais: jamais pode ir para o cache.
+const NEVER_CACHE = [/\.supabase\.co$/, /^nominatim\.openstreetmap\.org$/, /^router\.project-osrm\.org$/];
 
 self.addEventListener('install', event => {
   event.waitUntil(
@@ -58,6 +63,7 @@ self.addEventListener('fetch', event => {
   const { request } = event;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
+  if (NEVER_CACHE.some(host => host.test(url.hostname))) return;
   if (url.origin === self.location.origin) {
     if (request.mode === 'navigate') event.respondWith(networkFirst(event));
     else event.respondWith(staleWhileRevalidate(event));

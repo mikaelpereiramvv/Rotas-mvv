@@ -12,13 +12,14 @@ test('carrega a visão geral sem erros no console', async ({ page }) => {
   await expect(page.locator('#route-map .leaflet-marker-icon').first()).toBeVisible();
 });
 
-test('navega pelas 5 páginas pelo menu e pelo histórico', async ({ page }) => {
+test('navega pelas 6 páginas pelo menu e pelo histórico', async ({ page }) => {
   await page.goto('/');
   const pages = [
     ['Rotas', 'Rotas', pagePath.rotas],
     ['Mapa de rotas', 'Mapa de rotas', pagePath.mapa],
     ['Motoristas', 'Motoristas', pagePath.motoristas],
     ['Passageiros', 'Passageiros', pagePath.passageiros],
+    ['Backup e dados', 'Backup e dados', pagePath.dados],
     ['Visão geral', 'Visão geral', pagePath.painel]
   ];
   for (const [link, title, path] of pages) {
@@ -28,7 +29,7 @@ test('navega pelas 5 páginas pelo menu e pelo histórico', async ({ page }) => 
     await expect(nav(page).getByRole('link', { name: link, exact: true })).toHaveAttribute('aria-current', 'page');
   }
   await page.goBack();
-  await expect(heading(page)).toHaveText('Passageiros');
+  await expect(heading(page)).toHaveText('Backup e dados');
   await page.goto(pagePath.mapa);
   await expect(heading(page)).toHaveText('Mapa de rotas');
 });

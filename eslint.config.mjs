@@ -1,6 +1,6 @@
 // Configuração do ESLint (flat config).
 // Os arquivos de dist/ são scripts clássicos (sem módulos) carregados em ordem pelo index.html:
-//   leaflet/leaflet.js → geo.js → services.js → app.js
+//   leaflet/leaflet.js → geo.js → services.js → storage.js → sync.js → dados.js → app.js
 // Eles compartilham declarações de nível superior pelo escopo global. Para o ESLint entender isso,
 // cada arquivo recebe como globais os nomes que os OUTROS arquivos expõem (listas abaixo).
 // Ao usar em um arquivo uma função declarada em outro, acrescente o nome à lista do arquivo de origem.
@@ -12,7 +12,9 @@ const provides = {
     $: 'readonly', icons: 'readonly', action: 'readonly', escape: 'readonly', color: 'readonly',
     db: 'readonly', dialog: 'readonly', draft: 'readonly', editing: 'readonly', pendingPoint: 'writable',
     drawEditor: 'readonly', refreshPoints: 'readonly', addPoint: 'readonly', plural: 'readonly',
-    driver: 'readonly', showToast: 'readonly'
+    driver: 'readonly', showToast: 'readonly', seed: 'readonly', acceptData: 'readonly', exportEnvelope: 'readonly',
+    replaceData: 'readonly', root: 'readonly', render: 'readonly', routesOrdered: 'readonly', occupants: 'readonly',
+    heading: 'readonly', field: 'readonly', badge: 'readonly'
   },
   'dist/geo.js': {
     geoViews: 'readonly', validCoordinate: 'readonly', located: 'readonly', positionLabel: 'readonly',
@@ -24,6 +26,19 @@ const provides = {
     hasMetrics: 'readonly', routeMetrics: 'readonly', shareActions: 'readonly', resetRouting: 'readonly',
     geoSearchTools: 'readonly', routingTools: 'readonly', suggesting: 'readonly', metricsStatus: 'readonly',
     clearRouteMetrics: 'readonly', suggestStopName: 'readonly'
+  },
+  'dist/storage.js': {
+    STORAGE_VERSION: 'readonly', storageKey: 'readonly', legacyKey: 'readonly', localStorageAdapter: 'readonly',
+    storageAdapter: 'writable', dataStore: 'readonly', settingsStore: 'readonly'
+  },
+  'dist/sync.js': {
+    syncConfig: 'readonly', syncReady: 'readonly', checkSyncConfig: 'readonly', saveSyncConfig: 'readonly',
+    clearSyncConfig: 'readonly', syncSession: 'readonly', syncMeta: 'readonly', saveMeta: 'readonly',
+    hasLocalChanges: 'readonly', signIn: 'readonly', signOut: 'readonly', testConnection: 'readonly',
+    pushState: 'readonly', pullState: 'readonly', applyRemote: 'readonly'
+  },
+  'dist/dados.js': {
+    dataPage: 'readonly', onSyncChange: 'readonly'
   }
 };
 const vendor = { L: 'readonly' };

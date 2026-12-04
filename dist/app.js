@@ -24,14 +24,18 @@ const seed = {
  ].map(r=>({...r,tracado:[r.pontos.map(p=>[p.lat,p.lng])]})),
  passageiros:[['Alice Ribeiro','r1','Operações','r1-1'],['Bruno Nunes','r1','Manutenção','r1-2'],['Camila Alves','r1','Operações','r1-2'],['Daniel Silva','r2','Logística','r2-1'],['Elisa Pereira','r2','Administrativo','r2-3'],['Felipe Gomes','r2','Manutenção',''],['Gabriela Dias','r3','Operações','r3-1'],['Henrique Ramos','r3','Logística','r3-2']].map(([nome,rota,setor,parada],i)=>({id:'p'+i,nome,rota,parada,setor,status:'Ativo'}))
 };
-const storageKey='mvv-rotas-transporte-v2', legacyKey='mvv-rotas-transporte-v1';
 const newId = () => globalThis.crypto?.randomUUID?.() || 'id-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
 const plain = value => value!==null && typeof value==='object' && !Array.isArray(value);
 const sameName = (a,b) => String(a??'').trim().toLowerCase()===String(b??'').trim().toLowerCase();
 // Valida a estrutura salva e converte dados antigos (v1) para o formato atual.
+// É o ponto único de validação: usado ao abrir o app, ao importar backups e ao baixar da nuvem.
 function normalizeData(data, legacy=false){
  if(!plain(data)||!['motoristas','rotas','passageiros'].every(key=>Array.isArray(data[key])))return null;
- const records = key => data[key].filter(item=>plain(item)&&item.id!==undefined&&item.id!=='').map(item=>({...item,id:String(item.id),nome:String(item.nome??''),status:String(item.status??'')}));
+ const records = key => {
+  const seen=new Set();
+  // Ignora itens sem identificador e identificadores repetidos (mantém o primeiro).
+  return data[key].filter(item=>plain(item)&&item.id!==undefined&&item.id!==null&&item.id!==''&&!seen.has(String(item.id))&&seen.add(String(item.id))).map(item=>({...item,id:String(item.id),nome:String(item.nome??''),status:String(item.status??'')}));
+ };
  const motoristas=records('motoristas');
  const rotas=records('rotas').map(route=>{
   const model=legacy?seed.rotas.find(r=>r.id===route.id):null;
@@ -61,23 +65,38 @@ function normalizeData(data, legacy=false){
  return {motoristas,rotas,passageiros};
 }
 function loadData(){
- const read = key => {try{return JSON.parse(localStorage.getItem(key));}catch{return null;}};
- const current=normalizeData(read(storageKey));
+ const current=normalizeData(dataStore.readCurrent());
  if(current)return current;
- const migrated=normalizeData(read(legacyKey),true);
+ const migrated=normalizeData(dataStore.readLegacy(),true);
  if(migrated){
-  try{localStorage.setItem(storageKey,JSON.stringify(migrated));localStorage.removeItem(legacyKey);}catch{}
+  try{dataStore.save(migrated,'migration');dataStore.removeLegacy();}catch{}
   return migrated;
  }
  return structuredClone(seed);
 }
+// Entrada de dados externos (arquivo de backup ou nuvem). Aceita o envelope de exportação
+// ({app, version, exportedAt, motoristas, rotas, passageiros}) ou só as três listas.
+// Lança Error com mensagem em português quando o conteúdo não é aproveitável.
+function acceptData(raw){
+ if(!plain(raw))throw Error('O conteúdo não está no formato de backup do Rotas MVV.');
+ if(raw.app!==undefined&&raw.app!=='rotas-mvv')throw Error('Este arquivo não é um backup do Rotas MVV.');
+ const version=raw.version===undefined?STORAGE_VERSION:Number(raw.version);
+ if(!Number.isInteger(version)||version<1)throw Error('A versão informada no backup é inválida.');
+ if(version>STORAGE_VERSION)throw Error('Este backup foi gerado por uma versão mais nova do aplicativo (versão '+version+'). Atualize a página e tente novamente.');
+ const data=normalizeData(raw,version===1);
+ if(!data)throw Error('O backup não tem as listas de motoristas, rotas e passageiros esperadas.');
+ return data;
+}
+// Documento completo, com versão e data, usado no backup em arquivo e na nuvem.
+const exportEnvelope = (data=db) => ({app:'rotas-mvv',version:STORAGE_VERSION,exportedAt:new Date().toISOString(),...structuredClone(data)});
 let db=loadData();
 const pages={
  painel:{nome:'Visão geral',url:'',icon:'th-large'},
  rotas:{nome:'Rotas',url:'/consulta',icon:'directions'},
  mapa:{nome:'Mapa de rotas',url:'/mapa',icon:'map'},
  motoristas:{nome:'Motoristas',url:'/cadastros/motoristas',icon:'id-card'},
- passageiros:{nome:'Passageiros',url:'/cadastros/passageiros',icon:'users'}
+ passageiros:{nome:'Passageiros',url:'/cadastros/passageiros',icon:'users'},
+ dados:{nome:'Backup e dados',url:'/dados',icon:'database'}
 };
 const singular={rotas:'rota',motoristas:'motorista',passageiros:'passageiro'};
 const colors=['#1d5735','#947616','#517563','#9b5429','#254b62'];
@@ -118,7 +137,7 @@ function mapFrame(id, large=false){
  return '<div class="map-frame '+(large?'large':'')+'"><div class="geo-map" id="'+id+'" aria-label="Mapa geográfico de Alagoas"></div></div><p class="geo-status" role="status"></p>';
 }
 function legend(){
- return '<div class="legend">'+db.rotas.filter(r=>r.status==='Ativa').map(r=>'<button data-map-select="'+r.id+'" aria-pressed="'+(selected===r.id)+'"><span class="line-key" style="--route:'+color(r.id)+'"></span>'+escape(r.nome.split(' · ')[0])+'</button>').join('')+'</div>';
+ return '<div class="legend">'+db.rotas.filter(r=>r.status==='Ativa').map(r=>'<button data-map-select="'+escape(r.id)+'" aria-pressed="'+(selected===r.id)+'"><span class="line-key" style="--route:'+color(r.id)+'"></span>'+escape(r.nome.split(' · ')[0])+'</button>').join('')+'</div>';
 }
 function dashboard(){
  const active=db.rotas.filter(r=>r.status==='Ativa');
@@ -138,7 +157,7 @@ function table(type, records){
  if(type==='rotas')cells=['<strong>'+escape(r.nome)+'</strong><small><code>'+escape(r.codigo)+'</code></small>',escape(driver(r.motorista)),escape(r.saida),occupants(r.id)+' / '+escape(r.vagas)];
  if(type==='motoristas')cells.push(escape(r.cnh),escape(r.telefone||'-'));
  if(type==='passageiros')cells.push(escape(r.setor),escape(routeName(r.rota)),escape(r.rota&&r.parada?stopName(r.rota,r.parada):'Não informada'));
- return '<tr>'+[...cells,badge(r.status),(type==='rotas'?iconButton('Ver no mapa: '+escape(r.nome),'map-marker','data-view="'+r.id+'"')+' ':'')+iconButton('Editar '+singular[type]+': '+escape(r.nome),'pencil','data-edit="'+type+'" data-id="'+r.id+'"')].map(cell).join('')+'</tr>';
+ return '<tr>'+[...cells,badge(r.status),(type==='rotas'?iconButton('Ver no mapa: '+escape(r.nome),'map-marker','data-view="'+escape(r.id)+'"')+' ':'')+iconButton('Editar '+singular[type]+': '+escape(r.nome),'pencil','data-edit="'+type+'" data-id="'+escape(r.id)+'"')].map(cell).join('')+'</tr>';
  }).join(''):'<tr><td class="empty" style="text-align:center" colspan="'+columns[type].length+'">Nenhum registro encontrado para os filtros informados.</td></tr>')+
  '</tbody></table></div>';
 }
@@ -159,15 +178,15 @@ function unassignedNote(routeId){
 }
 function mapPage(){
  const route=db.rotas.find(r=>r.id===selected);
- return heading('Mapa de rotas','Selecione um itinerário para consultar suas paradas na ordem de embarque.',route?action('Editar rota','pencil','data-edit="rotas" data-id="'+route.id+'"','btn primary'):'')+
+ return heading('Mapa de rotas','Selecione um itinerário para consultar suas paradas na ordem de embarque.',route?action('Editar rota','pencil','data-edit="rotas" data-id="'+escape(route.id)+'"','btn primary'):'')+
  '<div class="overview"><section class="panel"><div class="panel-head"><h2>Trajetos e paradas</h2><label class="map-select">Itinerário<select id="map-select">'+options([['','Todas as rotas'],...db.rotas.map(r=>[r.id,r.nome])],selected)+'</select></label></div>'+mapFrame('route-map',true)+'</section>'+
  '<section class="panel"><div class="panel-head"><h2>'+(route?escape(route.nome):'Itinerários cadastrados')+'</h2>'+(route?badge(route.status):'')+'</div>'+(route?
  '<div class="detail"><p><strong>Saída</strong> '+escape(route.saida)+' · '+escape(route.turno)+'</p><p><strong>Motorista</strong> '+escape(driver(route.motorista))+'</p><p><strong>Ocupação</strong> '+occupants(route.id)+' de '+escape(route.vagas)+' vagas</p>'+(hasMetrics(route)?'<p><strong>Percurso</strong> '+escape(routeMetrics(route))+' <small>(estimativa)</small></p>':'')+unassignedNote(route.id)+'</div>'+shareActions(route)+'<ol class="itinerary">'+route.pontos.map((p,i)=>'<li><span class="point-num">'+(i+1)+'</span><div>'+escape(p.nome)+'<small class="boarding">'+icons('users')+plural(boarding(route.id,p.id),'passageiro embarca','passageiros embarcam')+' nesta parada</small>'+navigationLinks(p)+'</div></li>').join('')+'</ol>':
- '<ol class="itinerary">'+db.rotas.map(r=>'<li><span class="line-key" style="--route:'+color(r.id)+'"></span><button class="text-btn" data-map-select="'+r.id+'">'+escape(r.nome)+'</button></li>').join('')+'</ol>')+'</section></div>';
+ '<ol class="itinerary">'+db.rotas.map(r=>'<li><span class="line-key" style="--route:'+color(r.id)+'"></span><button class="text-btn" data-map-select="'+escape(r.id)+'">'+escape(r.nome)+'</button></li>').join('')+'</ol>')+'</section></div>';
 }
 function render(){releaseMap(false);
  $('#navigation').innerHTML='<span class="menu-label">Gestão de transporte</span>'+Object.entries(pages).map(([key,p])=>'<a class="nav-link" href="'+href(key)+'" '+(key===page?'aria-current="page"':'')+'>'+icons(p.icon)+p.nome+'</a>').join('');
- root.innerHTML=page==='painel'?dashboard():page==='mapa'?mapPage():list(page);
+ root.innerHTML=page==='painel'?dashboard():page==='mapa'?mapPage():page==='dados'?dataPage():list(page);
  drawOverview();
 }
 function drawOverview(){
@@ -275,14 +294,21 @@ function dismissConfirm(restoreFocus=true){
  return true;
 }
 function persist(next){
- try{localStorage.setItem(storageKey,JSON.stringify(next));}
+ try{dataStore.save(next,'local');}
  catch{showError('O navegador bloqueou o armazenamento local. Libere o armazenamento e tente novamente.');return false;}
  db=next;return true;
+}
+// Substitui todos os cadastros por dados já validados por acceptData() (backup, demonstração ou nuvem).
+function replaceData(next,origin){
+ try{dataStore.save(next,origin);}catch{return false;}
+ db=next;selected='';
+ if(dialog.open)dialog.close();
+ render();return true;
 }
 function finishEdit(message,focusId){
  dialog.close();
  render();
- const nextFocus=focusId?$('[data-id="'+focusId+'"]',root):$('.page-head .primary',root);
+ const nextFocus=focusId?$('[data-id="'+CSS.escape(focusId)+'"]',root):$('.page-head .primary',root);
  (nextFocus||root).focus({preventScroll:true});
  showToast(message);
 }
@@ -409,7 +435,7 @@ document.addEventListener('click',event=>{
  if(data.go)navigate(data.go,data.status);
  if(data.edit)openEditor(data.edit,data.id);
  if(data.view){selected=data.view;navigate('mapa');}
- if(data.mapSelect){selected=page==='painel'&&selected===data.mapSelect?'':data.mapSelect;render();$('[data-map-select="'+data.mapSelect+'"]')?.focus({preventScroll:true});}
+ if(data.mapSelect){selected=page==='painel'&&selected===data.mapSelect?'':data.mapSelect;render();$('[data-map-select="'+CSS.escape(data.mapSelect)+'"]')?.focus({preventScroll:true});}
  if(data.clear!==undefined){query='';filter='';listPage=0;render();$('[name="busca"]').focus();}
  if(data.page){listPage+=Number(data.page);render();($('[data-page="'+data.page+'"]:not(:disabled)')||$('.table-wrap')).focus();}
 });

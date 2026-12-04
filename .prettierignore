@@ -5,6 +5,9 @@ test-results/
 dist/app.js
 dist/geo.js
 dist/services.js
+dist/storage.js
+dist/sync.js
+dist/dados.js
 dist/pwa.js
 dist/style.css
 dist/primeicons.css

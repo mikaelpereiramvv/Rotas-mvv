@@ -58,7 +58,8 @@ const pagePath = {
   rotas: '/#/rotas-transporte/consulta',
   mapa: '/#/rotas-transporte/mapa',
   motoristas: '/#/rotas-transporte/cadastros/motoristas',
-  passageiros: '/#/rotas-transporte/cadastros/passageiros'
+  passageiros: '/#/rotas-transporte/cadastros/passageiros',
+  dados: '/#/rotas-transporte/dados'
 };
 
 // Mensagem de confirmação (toast) anunciada em uma região role="status".
