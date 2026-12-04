@@ -1,7 +1,7 @@
 'use strict';
 // Service worker do Rotas MVV: funcionamento offline do aplicativo e cache leve de blocos de mapa.
 // Ao alterar qualquer arquivo listado em SHELL, aumente VERSION para que os clientes atualizem o cache.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const PREFIX = 'rotas-mvv-';
 const SHELL_CACHE = PREFIX + 'app-' + VERSION;
 const TILE_CACHE = PREFIX + 'mapas-' + VERSION;
@@ -59,6 +59,7 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin === self.location.origin) {
+    if (!SHELL.some(path => new URL(path, self.registration.scope).href === url.href)) return;
     if (request.mode === 'navigate') event.respondWith(networkFirst(event));
     else event.respondWith(staleWhileRevalidate(event));
     return;
