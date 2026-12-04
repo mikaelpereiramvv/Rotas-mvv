@@ -215,6 +215,7 @@ function openEditor(type,id){
  dialog.showModal();
  if(type==='rotas'){refreshPoints();trackStatus();}
  if(type==='passageiros')refreshStopSelect();
+ pristine=snapshot();
  $('[name="nome"]',form).focus();
 }
 function refreshPoints(focusIndex){
@@ -237,7 +238,21 @@ const showError = message => {const el=$('#form-error');if(el)el.textContent=mes
 const plural = (count,one,many) => count+' '+(count===1?one:many);
 const nameList = records => records.map(r=>'“'+r.nome+'”').join(', ');
 const capitalize = text => text[0].toUpperCase()+text.slice(1);
-let confirmChoices=[], confirmReturn=null;
+let confirmChoices=[], confirmReturn=null, pristine='';
+const snapshot = () => JSON.stringify([[...new FormData(form)],draft?.pontos||[],draft?.tracado||[]]);
+// Fechar (Esc, Cancelar ou X) com alterações pede confirmação antes de descartar o rascunho.
+function requestClose(){
+ if(!dialog.open)return;
+ if(snapshot()===pristine){dialog.close();return;}
+ askConfirm('Há alterações não salvas neste formulário. Deseja descartá-las?',[
+  {label:'Continuar editando',icon:'arrow-left'},
+  {label:'Descartar alterações',icon:'trash',kind:'danger',run:()=>dialog.close()}
+ ]);
+}
+function handleEscape(event){
+ event.preventDefault();
+ if(!dismissConfirm())requestClose();
+}
 // Etapa de confirmação exibida dentro do próprio formulário (sem window.confirm).
 function askConfirm(message,choices){
  confirmChoices=choices;confirmReturn=document.activeElement;
@@ -362,7 +377,7 @@ form.addEventListener('click',event=>{
   dismissConfirm(!choice?.run);choice?.run?.();return;
  }
  if(button?.hasAttribute('data-delete')){deleteRecord();return;}
- if(button?.hasAttribute('data-close')){dialog.close();return;}
+ if(button?.hasAttribute('data-close')){requestClose();return;}
  if(button?.hasAttribute('data-remove')){
   pendingPoint=null;const index=Number(button.dataset.remove);draft.pontos.splice(index,1);refreshPoints(Math.min(index,draft.pontos.length-1));
   if(!draft.pontos.length)$('#edit-map').focus();
@@ -403,7 +418,8 @@ root.addEventListener('submit',event=>{
 root.addEventListener('change',event=>{
  if(event.target.id==='map-select'){selected=event.target.value;render();$('#map-select').focus();}
 });
-dialog.addEventListener('cancel',event=>{if(dismissConfirm()){event.preventDefault();}});
+dialog.addEventListener('keydown',event=>{if(event.key==='Escape')handleEscape(event);});
+dialog.addEventListener('cancel',handleEscape);
 dialog.addEventListener('close',()=>releaseMap(true));
 let redraw;
 window.addEventListener('resize',()=>{cancelAnimationFrame(redraw);redraw=requestAnimationFrame(()=>{drawOverview();if(dialog.open)drawEditor();});});
