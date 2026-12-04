@@ -37,7 +37,7 @@ test('registra o service worker e abre sem conexão após a primeira visita', as
 
   // Com o service worker no controle, os blocos de mapa vistos passam a ser guardados (cache limitado).
   await page.reload();
-  await expect.poll(() => page.evaluate(async () => (await (await caches.open('rotas-mvv-mapas-v2')).keys()).length)).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(async () => (await (await caches.open('rotas-mvv-mapas-v3')).keys()).length)).toBeGreaterThan(0);
 
   const cached = await page.evaluate(async () => {
     const urls = [];

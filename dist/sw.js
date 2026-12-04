@@ -1,7 +1,7 @@
 'use strict';
 // Service worker do Rotas MVV: funcionamento offline do aplicativo e cache leve de blocos de mapa.
 // Ao alterar qualquer arquivo listado em SHELL, aumente VERSION para que os clientes atualizem o cache.
-const VERSION = 'v2';
+const VERSION = 'v3';
 const PREFIX = 'rotas-mvv-';
 const SHELL_CACHE = PREFIX + 'app-' + VERSION;
 const TILE_CACHE = PREFIX + 'mapas-' + VERSION;

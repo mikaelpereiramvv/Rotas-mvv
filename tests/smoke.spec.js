@@ -12,9 +12,10 @@ test('carrega a visão geral sem erros no console', async ({ page }) => {
   await expect(page.locator('#route-map .leaflet-marker-icon').first()).toBeVisible();
 });
 
-test('navega pelas 5 páginas pelo menu e pelo histórico', async ({ page }) => {
+test('navega pelas 6 páginas pelo menu e pelo histórico', async ({ page }) => {
   await page.goto('/');
   const pages = [
+    ['Ocupação', 'Ocupação das rotas', '/#/rotas-transporte/ocupacao'],
     ['Rotas', 'Rotas', pagePath.rotas],
     ['Mapa de rotas', 'Mapa de rotas', pagePath.mapa],
     ['Motoristas', 'Motoristas', pagePath.motoristas],
@@ -152,7 +153,7 @@ test('exclusão pede confirmação, permite voltar e desvincula passageiros', as
   const dialog = page.getByRole('dialog', { name: 'Editar rota' });
   await dialog.getByRole('button', { name: 'Excluir', exact: true }).click();
   const question = dialog.getByRole('alert').filter({ hasText: 'Excluir a rota' });
-  await expect(question).toHaveText('Excluir a rota “Arapiraca · Unidade MVV”? 3 passageiros vinculados ficarão sem rota. Esta ação não pode ser desfeita.');
+  await expect(question).toHaveText('Excluir a rota “Arapiraca · Unidade MVV”? 3 pessoas perderão o vínculo com esta rota. Esta ação não pode ser desfeita.');
 
   // Voltar cancela a exclusão.
   await dialog.getByRole('button', { name: 'Voltar' }).click();
@@ -185,4 +186,32 @@ test('preserva os embarques ao cancelar a remoção de uma parada vinculada', as
   await expect(dialog.getByText(/sem parada de embarque/)).toBeVisible();
   await dialog.getByRole('button', { name: 'Voltar', exact: true }).click();
   await expect(dialog.getByRole('textbox', { name: 'Nome da parada 1', exact: true })).toHaveValue('Terminal Arapiraca');
+});
+
+test('reserva ida e volta em veículos diferentes no mesmo ponto residencial', async ({ page }) => {
+  await page.goto('/#/rotas-transporte/ocupacao');
+  await page.getByRole('button', { name: /Arapiraca · Unidade MVV/ }).first().click();
+  await page.getByRole('button', { name: 'Poltrona 04 · livre', exact: true }).click();
+  await page.getByRole('button', { name: 'Vincular à poltrona 4' }).click();
+  const modal = page.getByRole('dialog');
+  await modal.getByLabel('Nome *', { exact: true }).fill('Pessoa de Teste');
+  await modal.getByLabel('Setor *').fill('Estágio');
+  const trip = modal.locator('[data-travel]');
+  await trip.nth(0).locator('[name=parada]').selectOption('r1-4');
+  await trip.nth(0).getByLabel('Sentido').selectOption('Ida');
+  await modal.getByRole('button', { name: 'Adicionar viagem' }).click();
+  await trip.nth(1).locator('[name=rota]').selectOption('r2');
+  await expect(trip.nth(1).locator('[name=parada]')).toHaveValue('r2-4');
+  await trip.nth(1).getByLabel('Sentido').selectOption('Volta');
+  await trip.nth(1).locator('[name=parada]').selectOption('r2-1');
+  await modal.getByRole('button', { name: 'Salvar passageiro' }).click();
+  await expect(modal.getByRole('alert').filter({ hasText: 'mesma parada residencial' })).toBeVisible();
+  await trip.nth(1).locator('[name=parada]').selectOption('r2-4');
+  await modal.getByRole('button', { name: 'Salvar passageiro' }).click();
+  await expect(page.getByRole('button', { name: 'Poltrona 04 · Pessoa de Teste', exact: true })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: /Craíbas · Unidade MVV/ }).first().click();
+  await expect(page.getByRole('button', { name: 'Poltrona 04 · Pessoa de Teste', exact: true })).toBeVisible();
+  await page.locator('#nearby-stop').selectOption('r2-4');
+  await expect(page.locator('.alternatives').getByText('Arapiraca · Unidade MVV', {exact:true})).toBeVisible();
 });

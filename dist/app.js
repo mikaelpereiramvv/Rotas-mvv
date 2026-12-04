@@ -49,11 +49,7 @@ function normalizeData(data){
   if(!(hasMetrics(route)&&route.distanciaKm>=0&&route.duracaoMin>=0)){delete normalized.distanciaKm;delete normalized.duracaoMin;}
   return normalized;
  });
- const passageiros=records('passageiros').map(passenger=>{
-  const route=rotas.find(r=>r.id===passenger.rota);
-  const parada=route?.pontos.some(p=>p.id===passenger.parada)?passenger.parada:'';
-  return {...passenger,rota:route?route.id:'',parada};
- });
+ const passageiros=normalizeLinks(records('passageiros'),rotas);
  return {motoristas,rotas,passageiros};
 }
 function loadData(){
@@ -67,9 +63,10 @@ function loadData(){
  }
  return structuredClone(seed);
 }
-let db=loadData();
+let db;
 const pages={
  painel:{nome:'Visão geral',url:'',icon:'th-large'},
+ ocupacao:{nome:'Ocupação',url:'/ocupacao',icon:'th-large'},
  rotas:{nome:'Rotas',url:'/consulta',icon:'directions'},
  mapa:{nome:'Mapa de rotas',url:'/mapa',icon:'map'},
  motoristas:{nome:'Motoristas',url:'/cadastros/motoristas',icon:'id-card'},
@@ -83,8 +80,8 @@ const href = page => '#/rotas-transporte'+pages[page].url;
 const driver = id => db.motoristas.find(item=>item.id===id)?.nome || '-';
 const routeName = id => db.rotas.find(item=>item.id===id)?.nome || '-';
 const stopName = (routeId,stopId) => db.rotas.find(r=>r.id===routeId)?.pontos.find(p=>p.id===stopId)?.nome || '-';
-const boarding = (routeId,stopId) => db.passageiros.filter(p=>p.rota===routeId&&p.parada===stopId&&p.status==='Ativo').length;
-const occupants = id => db.passageiros.filter(item=>item.rota===id && item.status==='Ativo').length;
+const boarding = (routeId,stopId) => routeLinks(routeId).filter(link=>link.parada===stopId).length;
+const occupants = id => routeLinks(id).length;
 const codeNumber = code => {const match=/^ROT-(\d{1,15})$/.exec(String(code??'').trim());return match?Number(match[1]):0;};
 const routesOrdered = () => [...db.rotas].sort((a,b)=>a.saida.localeCompare(b.saida));
 let page='painel', selected='', query='', filter='', listPage=0, toastTimer, draft, editing;
@@ -120,7 +117,7 @@ function dashboard(){
  const active=db.rotas.filter(r=>r.status==='Ativa');
  const trips=routesOrdered().filter(r=>r.status!=='Inativa').slice(0,4);
  return heading('Visão geral','Acompanhe os itinerários, as saídas e os cadastros do transporte.',action('Cadastrar rota','plus','data-edit="rotas"','btn primary'))+
- '<div class="stats">'+countCard('Rotas ativas',active.length,db.rotas.length+' rotas cadastradas','directions','rotas','Ativa')+countCard('Motoristas ativos',db.motoristas.filter(r=>r.status==='Ativo').length,db.motoristas.length+' motoristas cadastrados','id-card','motoristas','Ativo')+countCard('Passageiros ativos',db.passageiros.filter(r=>r.status==='Ativo').length,db.passageiros.filter(r=>r.rota&&r.status==='Ativo').length+' vinculados a rotas','users','passageiros','Ativo')+countCard('Paradas ativas',active.reduce((total,r)=>total+r.pontos.length,0),'Pontos nos itinerários ativos','map-marker','mapa')+'</div>'+
+ '<div class="stats">'+countCard('Rotas ativas',active.length,db.rotas.length+' rotas cadastradas','directions','rotas','Ativa')+countCard('Motoristas ativos',db.motoristas.filter(r=>r.status==='Ativo').length,db.motoristas.length+' motoristas cadastrados','id-card','motoristas','Ativo')+countCard('Passageiros ativos',db.passageiros.filter(r=>r.status==='Ativo').length,db.passageiros.filter(r=>passengerLinks(r).length&&r.status==='Ativo').length+' vinculados a rotas','users','passageiros','Ativo')+countCard('Paradas ativas',active.reduce((total,r)=>total+r.pontos.length,0),'Pontos nos itinerários ativos','map-marker','mapa')+'</div>'+
  '<div class="overview"><section class="panel"><div class="panel-head"><div><h2>Mapa de rotas</h2><p class="muted">Itinerários ativos e pontos de embarque</p></div><a class="btn" href="'+href('mapa')+'">'+icons('map')+'Abrir mapa</a></div>'+mapFrame('route-map')+legend()+'</section>'+
  '<section class="panel"><div class="panel-head"><div><h2>Horários de saída</h2><p class="muted">Programação por turno</p></div>'+icons('clock')+'</div><ul class="departures">'+(trips.length?trips.map(r=>'<li><span class="time">'+escape(r.saida)+'</span><div><strong>'+escape(r.nome)+'</strong><small>'+escape(r.turno)+' · '+escape(driver(r.motorista))+'</small></div>'+badge(r.status)+'</li>').join(''):'<li>Sem saídas programadas.</li>')+'</ul><div class="departure-foot"><a class="text-btn" href="'+href('rotas')+'">Ver todas as rotas</a></div></section></div>'+
  '<section class="panel"><div class="panel-head"><h2>Rotas cadastradas</h2><a class="text-btn" href="'+href('rotas')+'">Abrir consulta</a></div>'+table('rotas',routesOrdered().slice(0,4))+'</section>';
@@ -133,7 +130,7 @@ function table(type, records){
  let cells=[escape(r.nome)];
  if(type==='rotas')cells=['<strong>'+escape(r.nome)+'</strong><small><code>'+escape(r.codigo)+'</code></small>',escape(driver(r.motorista)),escape(r.saida),occupants(r.id)+' / '+escape(r.vagas)];
  if(type==='motoristas')cells.push(escape(r.cnh),escape(r.telefone||'-'));
- if(type==='passageiros')cells.push(escape(r.setor),escape(routeName(r.rota)),escape(r.rota&&r.parada?stopName(r.rota,r.parada):'Não informada'));
+ if(type==='passageiros')cells.push(escape(r.setor),linksLabel(r),linksLabel(r,true));
  return '<tr>'+[...cells,badge(r.status),(type==='rotas'?iconButton('Ver no mapa: '+escape(r.nome),'map-marker','data-view="'+escape(r.id)+'"')+' ':'')+iconButton('Editar '+singular[type]+': '+escape(r.nome),'pencil','data-edit="'+type+'" data-id="'+escape(r.id)+'"')].map(cell).join('')+'</tr>';
  }).join(''):'<tr><td class="empty" style="text-align:center" colspan="'+columns[type].length+'">Nenhum registro encontrado para os filtros informados.</td></tr>')+
  '</tbody></table></div>';
@@ -142,7 +139,7 @@ function list(type){
  const status=type==='rotas'?['Ativa','Planejada','Inativa']:['Ativo','Inativo'];
  const normalize=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  const source= type==='rotas'?routesOrdered():db[type];
- const rows=source.filter(r=>(!filter||r.status===filter)&&normalize([r.nome,r.codigo,r.setor,r.cnh,r.telefone,driver(r.motorista),routeName(r.rota),r.parada?stopName(r.rota,r.parada):''].join(' ')).includes(normalize(query)));
+ const rows=source.filter(r=>(!filter||r.status===filter)&&normalize([r.nome,r.codigo,r.setor,r.cnh,r.telefone,driver(r.motorista),passengerLinks(r).map(l=>routeName(l.rota)+' '+stopName(l.rota,l.parada)).join(' ')].join(' ')).includes(normalize(query)));
  const pagesCount=Math.max(1,Math.ceil(rows.length/10));
  listPage=Math.min(listPage,pagesCount-1);
  return heading(pages[type].nome,({rotas:'Gerencie horários, veículos, motoristas e paradas.',motoristas:'Mantenha atualizados os motoristas do transporte.',passageiros:'Cadastre passageiros e vincule cada pessoa à sua rota.'})[type],action('Cadastrar '+singular[type],'plus','data-edit="'+type+'"','btn primary'))+
@@ -150,7 +147,7 @@ function list(type){
  table(type,rows.slice(listPage*10,listPage*10+10))+'<div class="table-foot"><small>'+rows.length+' '+(rows.length===1?'registro':'registros')+' · Página '+(listPage+1)+' de '+pagesCount+'</small><div class="pagination">'+iconButton('Página anterior','chevron-left','data-page="-1" '+(listPage?'':'disabled'))+iconButton('Próxima página','chevron-right','data-page="1" '+(listPage+1<pagesCount?'':'disabled'))+'</div></div></section>';
 }
 function unassignedNote(routeId){
- const count=db.passageiros.filter(p=>p.rota===routeId&&p.status==='Ativo'&&!p.parada).length;
+ const count=routeLinks(routeId).filter(l=>!l.parada).length;
  return count?'<p><strong>Sem parada informada</strong> '+plural(count,'passageiro','passageiros')+'</p>':'';
 }
 function mapPage(){
@@ -163,7 +160,7 @@ function mapPage(){
 }
 function render(){releaseMap(false);
  $('#navigation').innerHTML='<span class="menu-label">Gestão de transporte</span>'+Object.entries(pages).map(([key,p])=>'<a class="nav-link" href="'+href(key)+'" '+(key===page?'aria-current="page"':'')+'>'+icons(p.icon)+p.nome+'</a>').join('');
- root.innerHTML=page==='painel'?dashboard():page==='mapa'?mapPage():list(page);
+ root.innerHTML=page==='painel'?dashboard():page==='mapa'?mapPage():page==='ocupacao'?occupancyPage():list(page);
  drawOverview();
 }
 function drawOverview(){
@@ -181,13 +178,7 @@ function stopOptions(routeId,value){
  const route=db.rotas.find(r=>r.id===routeId);
  return options([['',route?'Não informada':'Selecione uma rota primeiro'],...(route?.pontos||[]).map((p,i)=>[p.id,(i+1)+'. '+p.nome])],value);
 }
-function refreshStopSelect(){
- const select=$('[name="parada"]',form),route=$('[name="rota"]',form)?.value;
- if(!select)return;
- select.innerHTML=stopOptions(route,select.value);
- select.disabled=!route;
-}
-function openEditor(type,id){
+function openEditor(type,id,seatAssignment){
  const current=db[type].find(item=>item.id===id);
  editing={type,id:current?.id};
  draft=structuredClone(current||{status:type==='rotas'?'Planejada':'Ativo',pontos:[]});
@@ -202,18 +193,24 @@ function openEditor(type,id){
   field('Veículo *','veiculo',draft.veiculo,'text','required maxlength="60"')+
   field('Capacidade de passageiros *','vagas',draft.vagas,'number','required min="1" max="1000" step="1"');
  if(type==='motoristas')fields+=selectField('Categoria da CNH *','cnh',[['','Selecione'],...optionValues(['B','C','D','E'])],draft.cnh)+field('Telefone','telefone',draft.telefone,'tel','maxlength="25"');
- if(type==='passageiros')fields+=field('Setor *','setor',draft.setor,'text','required maxlength="80"')+
-  selectField('Rota','rota',[['','Sem rota'],...recordOptions(db.rotas.filter(r=>r.status!=='Inativa'||r.id===draft.rota))],draft.rota,false)+
-  '<label>Parada de embarque<select name="parada" aria-describedby="parada-hint">'+stopOptions(draft.rota,draft.parada)+'</select><small class="muted" id="parada-hint">Opcional. Lista as paradas da rota selecionada.</small></label>';
+ if(type==='rotas')fields+=selectField('Sentido da rota','sentido',[['','Não informado'],...optionValues(travelDirections)],draft.sentido,false)+selectField('Arranjo de poltronas','layout',[['','Automático pela capacidade'],...optionValues(Object.keys(vehicleLayouts))],draft.layout,false);
+ if(type==='passageiros')fields+=field('Setor *','setor',draft.setor,'text','required maxlength="80"');
+ const links=type==='passageiros'?[...passengerLinks(draft)]:[];
+ if(seatAssignment){
+  const index=links.findIndex(link=>link.rota===seatAssignment.rota);
+  if(index<0)links.push(seatAssignment);
+  else links[index]={...links[index],...seatAssignment};
+ }
  fields+=selectField('Status *','status',optionValues(statuses),draft.status);
  form.innerHTML='<div class="dialog-head"><h2 id="editor-title">'+(current?'Editar ':'Cadastrar ')+singular[type]+'</h2>'+iconButton('Fechar formulário','times','data-close')+'</div>'+
  '<div class="dialog-body"><p class="muted" style="margin-bottom:8px">* Campos obrigatórios</p><div class="form-grid">'+fields+'</div>'+
+ (type==='passageiros'?'<section class="travel-links"><h2>Viagens vinculadas</h2><p class="muted">Use a mesma parada residencial para a ida e a volta. Cada saída reserva sua própria poltrona.</p><div id="travel-rows">'+(links.length?links:[{}]).map(linkFields).join('')+'</div>'+action('Adicionar viagem','plus','data-add-travel')+'</section>':'')+
  (type==='rotas'?'<section class="stops"><h2>Paradas do itinerário *</h2><p class="muted">Busque um endereço, clique no mapa ou informe as coordenadas para marcar uma parada. Use o ícone de localização para reposicionar uma parada.</p>'+geoSearchTools()+mapFrame('edit-map')+routingTools()+geoEditorTools()+'<ol class="points" id="points"></ol></section>':'')+
  '<p class="err" id="form-error" role="alert"></p></div><div class="dialog-foot"><div class="foot-actions">'+(current?action('Excluir','trash','data-delete','btn danger'):'')+action('Cancelar','times','data-close')+'<button type="submit" class="btn primary">'+icons('check')+'Salvar '+singular[type]+'</button></div>'+
  '<div class="confirm" id="confirm" role="group" aria-labelledby="confirm-text" hidden><p id="confirm-text" role="alert"></p><div class="confirm-actions" id="confirm-actions"></div></div></div>';
  dialog.showModal();
  if(type==='rotas'){refreshPoints();trackStatus();}
- if(type==='passageiros')refreshStopSelect();
+ if(type==='passageiros')form.querySelectorAll('[data-travel]').forEach(row=>updateTravelRow(row));
  pristine=snapshot();
  $('[name="nome"]',form).focus();
 }
@@ -271,6 +268,7 @@ function dismissConfirm(restoreFocus=true){
  return true;
 }
 function persist(next){
+ next={...next,passageiros:normalizeLinks(next.passageiros,next.rotas)};
  try{localStorage.setItem(storageKey,JSON.stringify(next));}
  catch{showError('O navegador bloqueou o armazenamento local. Libere o armazenamento e tente novamente.');return false;}
  db=next;return true;
@@ -291,14 +289,14 @@ function deleteRecord(){
   const linked=db.rotas.filter(r=>r.motorista===id);
   if(linked.length){showError('Não é possível excluir este motorista: ele está atribuído '+(linked.length===1?'à rota ':'às rotas ')+nameList(linked)+'. Atribua outro motorista antes de excluir.');return;}
  }
- const affected=type==='rotas'?db.passageiros.filter(p=>p.rota===id):[];
+ const affected=type==='rotas'?db.passageiros.filter(p=>passengerLinks(p).some(l=>l.rota===id)):[];
  const message='Excluir '+(feminine?'a ':'o ')+singular[type]+' “'+current.nome+'”? '+
-  (affected.length?plural(affected.length,'passageiro vinculado ficará','passageiros vinculados ficarão')+' sem rota. ':'')+'Esta ação não pode ser desfeita.';
+  (affected.length?plural(affected.length,'pessoa perderá','pessoas perderão')+' o vínculo com esta rota. ':'')+'Esta ação não pode ser desfeita.';
  askConfirm(message,[
   {label:'Voltar',icon:'arrow-left'},
   {label:'Excluir '+singular[type],icon:'trash',kind:'danger',run:()=>{
    const next={...db,[type]:db[type].filter(item=>item.id!==id)};
-   if(type==='rotas')next.passageiros=db.passageiros.map(p=>p.rota===id?{...p,rota:'',parada:''}:p);
+   if(type==='rotas')next.passageiros=db.passageiros.map(p=>({...p,vinculos:passengerLinks(p).filter(l=>l.rota!==id)}));
    if(!persist(next))return;
    if(selected===id)selected='';
    finishEdit(capitalize(singular[type])+(feminine?' excluída':' excluído')+' com sucesso.'+(affected.length?' '+plural(affected.length,'passageiro desvinculado.','passageiros desvinculados.'):''));
@@ -314,21 +312,32 @@ function saveRecord(event){
  }
  if(type==='rotas'){
   if(draft.pontos.length<2||draft.pontos.some(p=>!p.nome.trim())){showError('Marque pelo menos duas paradas e preencha o nome de cada uma.');$('#edit-map').focus();return;}
+  if(!Number.isInteger(Number(values.vagas))||Number(values.vagas)<1||Number(values.vagas)>1000){showError('Informe de 1 a 1.000 poltronas.');return;}
+  if(routeLinks(id).some(link=>link.poltrona>Number(values.vagas))){showError('Há poltronas ocupadas acima da nova capacidade. Realoque as pessoas antes de reduzir.');return;}
+  const currentRoute=db.rotas.find(route=>route.id===id);
+  if(currentRoute){
+   const changedSharedStop=db.passageiros.some(person=>{
+    const links=passengerLinks(person);
+    const link=links.find(l=>l.rota===id);
+    if(!link||links.length<2||!link.parada)return false;
+    const before=currentRoute.pontos.find(p=>p.id===link.parada);
+    const after=draft.pontos.find(p=>p.id===link.parada);
+    if(before&&after&&before.lat===after.lat&&before.lng===after.lng)return false;
+    return !links.filter(l=>l.rota!==id).every(l=>sameHomeStop(after,db.rotas.find(r=>r.id===l.rota)?.pontos.find(p=>p.id===l.parada)));
+   });
+   if(changedSharedStop){showError('Uma parada compartilhada ficaria diferente entre as viagens. Ajuste os vínculos da pessoa antes de mover ou remover a parada.');return;}
+  }
   if(occupants(id)>Number(values.vagas)){showError('Informe uma capacidade igual ou superior ao número de passageiros ativos já vinculados.');return;}
  }
  if(type==='motoristas'&&values.status==='Inativo'&&id){
   const linked=db.rotas.filter(r=>r.motorista===id&&r.status!=='Inativa');
   if(linked.length){showError('Não é possível inativar este motorista: ele está atribuído '+(linked.length===1?'à rota ativa ou planejada ':'às rotas ativas ou planejadas ')+nameList(linked)+'. Atribua outro motorista ou inative '+(linked.length===1?'a rota':'as rotas')+' antes.');return;}
  }
- if(type==='passageiros'&&values.rota&&values.status==='Ativo'){
-  const route=db.rotas.find(r=>r.id===values.rota);
-  const count=db.passageiros.filter(p=>p.id!==id&&p.rota===values.rota&&p.status==='Ativo').length;
-  if(route&&count>=Number(route.vagas)){showError('A rota selecionada está lotada. Selecione outra rota ou aumente a capacidade.');return;}
- }
  const record={...values,id:id||newId()};
  if(type==='passageiros'){
-  const route=db.rotas.find(r=>r.id===values.rota);
-  record.parada=route?.pontos.some(p=>p.id===values.parada)?values.parada:'';
+  try{record.vinculos=readTravelRows(values,id);}
+  catch(error){showError(error.message);return;}
+  delete record.rota;delete record.parada;delete record.sentido;delete record.poltrona;
  }
  if(type==='rotas'){
   const lastCode=Math.max(0,...db.rotas.map(r=>codeNumber(r.codigo)));
@@ -342,11 +351,11 @@ function saveRecord(event){
   let unlinked=0;
   if(type==='rotas'){
    const stopIds=new Set(record.pontos.map(p=>p.id));
-   next.passageiros=next.passageiros.map(p=>p.rota===id&&p.parada&&!stopIds.has(p.parada)?{...p,parada:''}:p);
+   next.passageiros=next.passageiros.map(p=>({...p,vinculos:passengerLinks(p).map(l=>l.rota===id&&l.parada&&!stopIds.has(l.parada)?{...l,parada:''}:l)}));
   }
   if(unlink)next.passageiros=next.passageiros.map(p=>{
-   if(p.rota!==id||p.status!=='Ativo')return p;
-   unlinked++;return {...p,rota:'',parada:''};
+   if(p.status!=='Ativo'||!passengerLinks(p).some(l=>l.rota===id))return p;
+   unlinked++;return {...p,vinculos:passengerLinks(p).filter(l=>l.rota!==id)};
   });
   if(!persist(next))return;
   finishEdit(capitalize(singular[type])+(type==='rotas'?' salva':' salvo')+' com sucesso.'+(unlinked?' '+plural(unlinked,'passageiro desvinculado.','passageiros desvinculados.'):''),id);
@@ -365,7 +374,7 @@ function saveRecord(event){
 }
 form.addEventListener('submit',saveRecord);
 form.addEventListener('change',event=>{
- if(event.target.name==='rota')refreshStopSelect();
+ if(event.target.name==='rota')updateTravelRow(event.target.closest('[data-travel]'),true);
 });
 form.addEventListener('input',event=>{
  if(event.target.matches('[data-point-name]'))draft.pontos[Number(event.target.dataset.pointName)].nome=event.target.value;
@@ -376,12 +385,17 @@ form.addEventListener('click',event=>{
   const choice=confirmChoices[Number(button.dataset.confirm)];
   dismissConfirm(!choice?.run);choice?.run?.();return;
  }
+ if(button?.hasAttribute('data-add-travel')){
+  $('#travel-rows').insertAdjacentHTML('beforeend',linkFields());
+  const row=$('#travel-rows').lastElementChild;updateTravelRow(row);$('[name="rota"]',row).focus();return;
+ }
+ if(button?.hasAttribute('data-remove-travel')){button.closest('[data-travel]').remove();$('[data-add-travel]',form).focus();return;}
  if(button?.hasAttribute('data-delete')){deleteRecord();return;}
  if(button?.hasAttribute('data-close')){requestClose();return;}
  if(button?.hasAttribute('data-remove')){
   const index=Number(button.dataset.remove);
   const point=draft.pontos[index];
-  const linked=db.passageiros.filter(p=>p.rota===editing.id&&p.parada===point.id).length;
+  const linked=db.passageiros.filter(p=>passengerLinks(p).some(l=>l.rota===editing.id&&l.parada===point.id)).length;
   const remove=()=>{
    pendingPoint=null;draft.pontos.splice(index,1);
    refreshPoints(Math.min(index,draft.pontos.length-1));
@@ -413,6 +427,12 @@ document.addEventListener('click',event=>{
   if(open) $('.nav-link').focus();
  }
  if(data.go)navigate(data.go,data.status);
+ if(data.occupiedRoute){occupiedRoute=data.occupiedRoute;nearbyStop='';render();$('.seat-head h2')?.scrollIntoView({block:'nearest'});}
+ if(data.freeSeat){
+  const assign=$('#seat-assign');assign.hidden=false;assign.dataset.seat=data.freeSeat;
+  assign.querySelector('button').textContent='Vincular à poltrona '+data.freeSeat;
+  assign.querySelector('select').focus();
+ }
  if(data.edit)openEditor(data.edit,data.id);
  if(data.view){selected=data.view;navigate('mapa');}
  if(data.mapSelect){selected=page==='painel'&&selected===data.mapSelect?'':data.mapSelect;render();$('[data-map-select="'+CSS.escape(data.mapSelect)+'"]')?.focus({preventScroll:true});}
@@ -420,12 +440,18 @@ document.addEventListener('click',event=>{
  if(data.page){listPage+=Number(data.page);render();($('[data-page="'+data.page+'"]:not(:disabled)')||$('.table-wrap')).focus();}
 });
 root.addEventListener('submit',event=>{
+ if(event.target.id==='seat-assign'){
+  event.preventDefault();
+  openEditor('passageiros',new FormData(event.target).get('passenger'),{rota:occupiedRoute,poltrona:Number(event.target.dataset.seat)});return;
+ }
  if(event.target.id!=='filters')return;
  event.preventDefault();
  const data=new FormData(event.target);
  query=data.get('busca').trim();filter=data.get('status');listPage=0;render();$('[name="busca"]').focus();
 });
 root.addEventListener('change',event=>{
+ if(event.target.id==='occupancy-order'){occupancyOrder=event.target.value;render();$('#occupancy-order').focus();}
+ if(event.target.id==='nearby-stop'){nearbyStop=event.target.value;render();$('#nearby-stop').focus();}
  if(event.target.id==='map-select'){selected=event.target.value;render();$('#map-select').focus();}
 });
 dialog.addEventListener('keydown',event=>{if(event.key==='Escape')handleEscape(event);});
@@ -434,4 +460,161 @@ dialog.addEventListener('close',()=>releaseMap(true));
 let redraw;
 window.addEventListener('resize',()=>{cancelAnimationFrame(redraw);redraw=requestAnimationFrame(()=>{drawOverview();if(dialog.open)drawEditor();});});
 window.addEventListener('hashchange',()=>{syncNavigation();root.focus({preventScroll:true});window.scrollTo({top:0});});
+const travelDirections = ['Ida', 'Volta'];
+const vehicleLayouts = {'1+1':[1,1], '1+2':[1,2], '2+2':[2,2]};
+const passengerLinks = person => Array.isArray(person.vinculos)?person.vinculos: (person.rota ? [{rota:person.rota,parada:person.parada||'',sentido:''}] : []);
+const routeLinks = (routeId, exceptId) => db.passageiros.flatMap(person =>
+ person.status==='Ativo' && person.id!==exceptId
+  ? passengerLinks(person).filter(link=>link.rota===routeId).map(link=>({...link,person}))
+  : []);
+const capacity = route => Math.max(0,Math.min(1000,Math.trunc(Number(route.vagas)||0)));
+
+function normalizeLinks(people,routes){
+ const byId=new Map(routes.map(route=>[route.id,route]));
+ const reserved=new Map(routes.map(route=>[route.id,new Set()]));
+ const passengers=people.map(person=>{
+  const seen=new Set();
+  const vinculos=passengerLinks(person).flatMap(link=>{
+   const route=byId.get(link?.rota);
+   if(!route||seen.has(route.id))return [];
+   seen.add(route.id);
+   const seats=reserved.get(route.id), seat=Number(link.poltrona);
+   const poltrona=person.status==='Ativo'&&Number.isInteger(seat)&&seat>=1&&seat<=capacity(route)&&!seats.has(seat)?seat:null;
+   if(poltrona)seats.add(poltrona);
+   return [{rota:route.id,parada:route.pontos.some(p=>p.id===link.parada)?link.parada:'',
+    sentido:travelDirections.includes(link.sentido)?link.sentido:route.sentido||'',poltrona}];
+  });
+  const {rota,parada,...details}=person;
+  return {...details,vinculos};
+ });
+ const nextSeat=new Map();
+ for(const person of passengers){
+  if(person.status!=='Ativo')continue;
+  for(const link of person.vinculos){
+   if(link.poltrona)continue;
+   const route=byId.get(link.rota), seats=reserved.get(link.rota);
+   let seat=nextSeat.get(link.rota)||1;
+   while(seats.has(seat))seat++;
+   if(seat<=capacity(route)){link.poltrona=seat;seats.add(seat);}
+   nextSeat.set(link.rota,seat);
+  }
+ }
+ return passengers;
+}
+function distanceMeters(a,b){
+ if(!a||!b||!located(a)||!located(b))return Infinity;
+ const rad=Math.PI/180;
+ const lat=(b.lat-a.lat)*rad, lng=(b.lng-a.lng)*rad;
+ const h=Math.sin(lat/2)**2+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(lng/2)**2;
+ return 12742000*Math.asin(Math.sqrt(Math.min(1,h)));
+}
+function sameHomeStop(a,b){
+ return a&&b&&(a===b || (located(a)&&located(b)&&distanceMeters(a,b)<=25));
+}
+function linksLabel(person,showStops=false){
+ return passengerLinks(person).map(link=>escape(showStops?(link.parada?stopName(link.rota,link.parada):'Não informada'):routeName(link.rota))+
+  (link.sentido?' <small>'+escape(link.sentido)+'</small>':'')).join('<br>')||'-';
+}
+function linkFields(link={}){
+ const available=db.rotas.filter(route=>route.status!=='Inativa'||route.id===link.rota);
+ return '<fieldset class="travel-row" data-travel><legend>Viagem</legend>'+
+  selectField('Rota','rota',[['','Sem rota'],...recordOptions(available)],link.rota,false)+
+  selectField('Sentido','sentido',[['','Conforme a rota'],...optionValues(travelDirections)],link.sentido,false)+
+  '<label>Parada residencial<select aria-label="Parada de embarque ou desembarque residencial" name="parada">'+stopOptions(link.rota,link.parada)+'</select></label>'+
+  '<label>Poltrona<select name="poltrona" data-seat-value="'+escape(link.poltrona)+'"></select></label>'+
+  action('Remover vínculo','times','data-remove-travel','text-btn')+'</fieldset>';
+}
+function updateTravelRow(row, changedRoute=false){
+ const routeId=$('[name="rota"]',row).value, route=db.rotas.find(r=>r.id===routeId);
+ const stop=$('[name="parada"]',row), seat=$('[name="poltrona"]',row);
+ const source=$('[name="sentido"]',row);
+ const value=changedRoute?'':seat.value||seat.dataset.seatValue;
+ stop.innerHTML=stopOptions(routeId,changedRoute?'':stop.value);
+ const occupied=new Set(routeLinks(routeId,editing.id).map(link=>link.poltrona));
+ const seats=Array.from({length:route?capacity(route):0},(_,i)=>i+1).filter(n=>!occupied.has(n)).map(n=>[String(n),String(n).padStart(2,'0')]);
+ seat.innerHTML=options([['','Primeira livre'],...seats],String(value||''));
+ seat.dataset.seatValue='';
+ stop.disabled=!route;seat.disabled=!route;
+ if(route?.sentido){source.value=route.sentido;}
+ if(changedRoute&&route){
+  const reference=[...form.querySelectorAll('[data-travel]')].filter(other=>other!==row)
+   .map(other=>db.rotas.find(r=>r.id===$('[name="rota"]',other).value)?.pontos.find(p=>p.id===$('[name="parada"]',other).value))
+   .find(Boolean);
+  const matching=route.pontos.find(point=>sameHomeStop(reference,point));
+  if(matching)stop.value=matching.id;
+ }
+}
+function readTravelRows(values,id){
+ const links=[], seen=new Set(), stops=[];
+ for(const row of form.querySelectorAll('[data-travel]')){
+  const route=db.rotas.find(r=>r.id===$('[name="rota"]',row).value);
+  if(!route)continue;
+  if(seen.has(route.id))throw Error('Vincule a pessoa apenas uma vez à mesma rota.');
+  seen.add(route.id);
+  const linked=routeLinks(route.id,id);
+  const poltrona=Number($('[name="poltrona"]',row).value)||null;
+  const parada=route.pontos.find(p=>p.id===$('[name="parada"]',row).value);
+  if(values.status==='Ativo'&&linked.length>=capacity(route))throw Error('A rota “'+route.nome+'” está lotada. Consulte as alternativas na tela Ocupação.');
+  if(values.status==='Ativo'&&poltrona&&(poltrona>capacity(route)||linked.some(l=>l.poltrona===poltrona)))throw Error('A poltrona selecionada já está ocupada em “'+route.nome+'”.');
+  const sentido=route.sentido||$('[name="sentido"]',row).value;
+  links.push({rota:route.id,parada:parada?.id||'',sentido,poltrona});
+  stops.push(parada);
+ }
+ if(links.length>1&&!stops.every(p=>sameHomeStop(p,stops[0])))
+  throw Error('Para vincular mais de uma rota, localize a mesma parada residencial em todas elas (diferença máxima de 25 metros).');
+ return links;
+}
+
+let occupiedRoute='', occupancyOrder='cheias', nearbyStop='';
+function occupancyInfo(route){
+ const used=occupants(route.id), total=capacity(route), free=Math.max(0,total-used), rate=total?used/total:0;
+ const state=used>=total&&total?'Lotada':rate>=.8?'Perto de lotar':total?'Com vagas':'Sem capacidade';
+ return {used,total,free,rate,state};
+}
+function nearestRoutes(route,stop){
+ if(!stop||!located(stop))return [];
+ return db.rotas.filter(r=>r.id!==route.id&&r.status==='Ativa'&&occupancyInfo(r).free>0&&(!route.sentido||!r.sentido||route.sentido===r.sentido))
+  .flatMap(r=>{
+   const nearest=r.pontos.map(p=>({point:p,distance:distanceMeters(stop,p)})).sort((a,b)=>a.distance-b.distance)[0];
+   return nearest?.distance<=500?[{route:r,...nearest}]:[];
+  }).sort((a,b)=>a.distance-b.distance||a.route.saida.localeCompare(b.route.saida));
+}
+function seatDiagram(route,info){
+ const links=routeLinks(route.id);
+ const occupied=new Map(links.filter(l=>l.poltrona).map(l=>[l.poltrona,l]));
+ const [left,right]=Object.hasOwn(vehicleLayouts,route.layout)?vehicleLayouts[route.layout]:(info.total<=20?[1,2]:[2,2]);
+ const seats=Array.from({length:info.total},(_,i)=>{
+  const link=occupied.get(i+1), number=String(i+1).padStart(2,'0');
+  const label='Poltrona '+number+' · '+(link?link.person.nome:'livre');
+  return '<button type="button" class="seat'+(link?' taken':'')+'" aria-label="'+escape(label)+'" title="'+escape(label)+'" style="--col:'+(i%(left+right)+1+(i%(left+right)>=left?1:0))+'" '+(link?'data-edit="passageiros" data-id="'+escape(link.person.id)+'"':'data-free-seat="'+(i+1)+'"')+'>'+number+'</button>';
+ }).join('');
+ return '<div class="vehicle" style="--left:'+left+';--right:'+right+'"><div class="vehicle-front">Frente do veículo</div><div class="seat-grid">'+seats+'</div></div>'+
+  '<p class="muted">Poltronas numeradas em arranjo ilustrativo. Selecione uma poltrona livre para vincular uma pessoa ou uma ocupada para abrir o cadastro.</p>'+
+  (links.some(l=>!l.poltrona)?'<p class="err">Há passageiros vinculados sem poltrona. Verifique a capacidade cadastrada.</p>':'')+
+  '<form id="seat-assign" hidden><label>Pessoa<select name="passenger">'+options([['','Cadastrar nova pessoa'],...recordOptions(db.passageiros.filter(p=>p.status==='Ativo'))],'')+'</select></label><button class="btn primary" type="submit">Vincular à poltrona</button></form>';
+}
+function occupancyPage(){
+ const route=db.rotas.find(r=>r.id===occupiedRoute);
+ const rows=routesOrdered().map(r=>({route:r,...occupancyInfo(r)}));
+ const active=rows.filter(row=>row.route.status==='Ativa');
+ const count=(label,value)=>'<div class="panel occupancy-kpi"><small>'+label+'</small><strong>'+value+'</strong></div>';
+ const sortBy=occupancyOrder==='livres'?(a,b)=>b.free-a.free:occupancyOrder==='horario'?(a,b)=>a.route.saida.localeCompare(b.route.saida):(a,b)=>b.rate-a.rate;
+ rows.sort(sortBy);
+ const info=route&&occupancyInfo(route);
+ const locatedStops=route?.pontos.filter(located)||[];
+ const point=locatedStops.find(p=>p.id===nearbyStop)||locatedStops[0];
+ const alternatives=route&&nearestRoutes(route,point);
+ return heading('Ocupação das rotas','Compare a disponibilidade por saída. Uma pessoa com ida e volta em veículos diferentes ocupa uma vaga em cada rota.')+
+ '<div class="stats">'+count('Rotas cadastradas',rows.length)+count('Vagas livres nas rotas ativas',active.reduce((n,r)=>n+r.free,0))+count('Ativas perto de lotar',active.filter(r=>r.state==='Perto de lotar').length)+count('Ativas lotadas',active.filter(r=>r.state==='Lotada').length)+'</div>'+
+ '<div class="occupancy-layout"><section class="panel occupancy-panel"><h2>Rotas cadastradas</h2><label>Ordenar por<select id="occupancy-order">'+options([['cheias','Mais cheias'],['livres','Mais vagas livres'],['horario','Horário de saída']],occupancyOrder)+'</select></label>'+
+ (rows.length?rows.map(r=>'<button type="button" class="occupancy-route" data-occupied-route="'+escape(r.route.id)+'" aria-pressed="'+(r.route.id===occupiedRoute)+'"><span><strong>'+escape(r.route.nome)+'</strong><small>'+escape([r.route.veiculo,r.route.saida,r.route.sentido,r.route.status].filter(Boolean).join(' · '))+'</small></span><span><strong>'+r.used+' / '+r.total+'</strong><small>'+r.free+' livres · '+r.state+'</small></span><progress aria-label="Ocupação de '+escape(r.route.nome)+'" max="100" value="'+Math.round(Math.min(1,r.rate)*100)+'"></progress></button>').join(''):'<p>Nenhuma rota cadastrada.</p>')+
+ '</section><section class="panel occupancy-panel">'+(route?
+ '<div class="seat-head"><div><h2>'+escape(route.nome)+'</h2><p>'+info.used+' ocupadas · '+info.free+' livres · '+info.state+'</p></div>'+action('Editar rota','pencil','data-edit="rotas" data-id="'+escape(route.id)+'"')+'</div>'+
+ '<div class="seat-legend"><span>Ocupada</span><span>Livre</span></div>'+seatDiagram(route,info)+
+ '<section class="alternatives"><h2>Rotas alternativas</h2>'+(point?'<label>Parada de referência<select id="nearby-stop">'+options(recordOptions(locatedStops),point.id)+'</select></label><p class="muted">Rotas ativas com vagas e parada a até 500 m em linha reta. Confira o horário, o sentido e o acesso antes de transferir.</p>'+
+ (alternatives.length?'<ul>'+alternatives.map(a=>'<li><strong>'+escape(a.route.nome)+'</strong><small>'+escape([a.route.saida,a.route.sentido||'Sentido não informado',a.point.nome].join(' · '))+' · '+Math.round(a.distance)+' m · '+occupancyInfo(a.route).free+' vagas livres</small>'+action('Ver poltronas','th-large','data-occupied-route="'+escape(a.route.id)+'"')+'</li>').join('')+'</ul>':'<p>Nenhuma alternativa com os critérios acima.</p>'):'<p>Localize uma parada desta rota para buscar alternativas.</p>')+'</section>':'<h2>Mapa de poltronas</h2><p>Selecione uma rota para visualizar e gerenciar suas poltronas.</p>')+'</section></div>';
+}
+
+db=loadData();
+db.passageiros=normalizeLinks(db.passageiros,db.rotas);
 syncNavigation();
