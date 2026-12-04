@@ -1,0 +1,22 @@
+{
+  "name": "rotas-mvv",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Protótipo web estático para gestão das rotas do transporte de colaboradores (MVV).",
+  "scripts": {
+    "start": "http-server dist -p 8080 -c-1 --silent",
+    "lint": "eslint .",
+    "test": "playwright test",
+    "test:report": "playwright show-report"
+  },
+  "engines": {
+    "node": ">=20.19"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "~1.63.0",
+    "eslint": "^10.1.0",
+    "globals": "^17.0.0",
+    "http-server": "^14.1.1"
+  }
+}

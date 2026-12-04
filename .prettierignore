@@ -1,0 +1,13 @@
+# O Prettier não é usado no projeto; este arquivo evita que editores reformatem o código legado compacto.
+node_modules/
+playwright-report/
+test-results/
+dist/app.js
+dist/geo.js
+dist/services.js
+dist/pwa.js
+dist/style.css
+dist/primeicons.css
+dist/index.html
+dist/leaflet/
+dist/fonts/

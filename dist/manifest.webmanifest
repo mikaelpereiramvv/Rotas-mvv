@@ -1,0 +1,21 @@
+{
+  "id": "./",
+  "name": "Rotas do Transporte | MVV",
+  "short_name": "Rotas MVV",
+  "description": "Cadastro e consulta das rotas, paradas, motoristas e passageiros do transporte de colaboradores.",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#1D5735",
+  "background_color": "#f1f1f1",
+  "categories": ["business", "navigation", "productivity"],
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

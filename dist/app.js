@@ -7,7 +7,7 @@ const action = (label, icon, attrs, kind='btn') => '<button type="button" class=
 const iconButton = (label, icon, attrs) => action('',icon,'aria-label="'+label+'" title="'+label+'" '+attrs,'icon-btn');
 // Coordenadas demonstrativas na região de Arapiraca, Craíbas e Igaci (AL).
 const stop = (id,nome,lat,lng) => ({id,nome,lat,lng});
-const portaria = ['Portaria MVV',-9.65000,-36.73000];
+const portaria = ['Portaria MVV (exemplo)',-9.65000,-36.73000];
 const seed = {
  motoristas:[
   {id:'m1',nome:'André Lima',cnh:'D',telefone:'(82) 90000-0101',status:'Ativo'},
@@ -27,28 +27,24 @@ const seed = {
 const storageKey='mvv-rotas-transporte-v2', legacyKey='mvv-rotas-transporte-v1';
 const newId = () => globalThis.crypto?.randomUUID?.() || 'id-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
 const plain = value => value!==null && typeof value==='object' && !Array.isArray(value);
-const sameName = (a,b) => String(a??'').trim().toLowerCase()===String(b??'').trim().toLowerCase();
 // Valida a estrutura salva e converte dados antigos (v1) para o formato atual.
-function normalizeData(data, legacy=false){
+function normalizeData(data){
  if(!plain(data)||!['motoristas','rotas','passageiros'].every(key=>Array.isArray(data[key])))return null;
  const records = key => data[key].filter(item=>plain(item)&&item.id!==undefined&&item.id!=='').map(item=>({...item,id:String(item.id),nome:String(item.nome??''),status:String(item.status??'')}));
  const motoristas=records('motoristas');
  const rotas=records('rotas').map(route=>{
-  const model=legacy?seed.rotas.find(r=>r.id===route.id):null;
   const pontos=(Array.isArray(route.pontos)?route.pontos:[]).filter(plain).map(point=>{
    const {x,y,...rest}=point;
    const stopData={...rest,nome:String(rest.nome??''),id:rest.id?String(rest.id):''};
    if(!located(stopData)){
     delete stopData.lat;delete stopData.lng;
-    const match=model?.pontos.find(p=>sameName(p.nome,stopData.nome));
-    if(match)Object.assign(stopData,{lat:match.lat,lng:match.lng,id:stopData.id||match.id});
+
    }
    return stopData;
   });
   const used=new Set();
   pontos.forEach(point=>{if(!point.id||used.has(point.id))point.id=newId();used.add(point.id);});
   let tracado=Array.isArray(route.tracado)?route.tracado.filter(segment=>Array.isArray(segment)&&segment.every(pos=>Array.isArray(pos)&&validCoordinate(pos[0],pos[1]))):[];
-  if(model&&!tracado.length&&pontos.length===model.pontos.length&&pontos.every((p,i)=>sameName(p.nome,model.pontos[i].nome)))tracado=structuredClone(model.tracado);
   const normalized={...route,codigo:String(route.codigo??''),saida:String(route.saida??''),pontos,tracado};
   if(!(hasMetrics(route)&&route.distanciaKm>=0&&route.duracaoMin>=0)){delete normalized.distanciaKm;delete normalized.duracaoMin;}
   return normalized;
@@ -64,7 +60,7 @@ function loadData(){
  const read = key => {try{return JSON.parse(localStorage.getItem(key));}catch{return null;}};
  const current=normalizeData(read(storageKey));
  if(current)return current;
- const migrated=normalizeData(read(legacyKey),true);
+ const migrated=normalizeData(read(legacyKey));
  if(migrated){
   try{localStorage.setItem(storageKey,JSON.stringify(migrated));localStorage.removeItem(legacyKey);}catch{}
   return migrated;
@@ -118,7 +114,7 @@ function mapFrame(id, large=false){
  return '<div class="map-frame '+(large?'large':'')+'"><div class="geo-map" id="'+id+'" aria-label="Mapa geográfico de Alagoas"></div></div><p class="geo-status" role="status"></p>';
 }
 function legend(){
- return '<div class="legend">'+db.rotas.filter(r=>r.status==='Ativa').map(r=>'<button data-map-select="'+r.id+'" aria-pressed="'+(selected===r.id)+'"><span class="line-key" style="--route:'+color(r.id)+'"></span>'+escape(r.nome.split(' · ')[0])+'</button>').join('')+'</div>';
+ return '<div class="legend">'+db.rotas.filter(r=>r.status==='Ativa').map(r=>'<button data-map-select="'+escape(r.id)+'" aria-pressed="'+(selected===r.id)+'"><span class="line-key" style="--route:'+color(r.id)+'"></span>'+escape(r.nome.split(' · ')[0])+'</button>').join('')+'</div>';
 }
 function dashboard(){
  const active=db.rotas.filter(r=>r.status==='Ativa');
@@ -138,7 +134,7 @@ function table(type, records){
  if(type==='rotas')cells=['<strong>'+escape(r.nome)+'</strong><small><code>'+escape(r.codigo)+'</code></small>',escape(driver(r.motorista)),escape(r.saida),occupants(r.id)+' / '+escape(r.vagas)];
  if(type==='motoristas')cells.push(escape(r.cnh),escape(r.telefone||'-'));
  if(type==='passageiros')cells.push(escape(r.setor),escape(routeName(r.rota)),escape(r.rota&&r.parada?stopName(r.rota,r.parada):'Não informada'));
- return '<tr>'+[...cells,badge(r.status),(type==='rotas'?iconButton('Ver no mapa: '+escape(r.nome),'map-marker','data-view="'+r.id+'"')+' ':'')+iconButton('Editar '+singular[type]+': '+escape(r.nome),'pencil','data-edit="'+type+'" data-id="'+r.id+'"')].map(cell).join('')+'</tr>';
+ return '<tr>'+[...cells,badge(r.status),(type==='rotas'?iconButton('Ver no mapa: '+escape(r.nome),'map-marker','data-view="'+escape(r.id)+'"')+' ':'')+iconButton('Editar '+singular[type]+': '+escape(r.nome),'pencil','data-edit="'+type+'" data-id="'+escape(r.id)+'"')].map(cell).join('')+'</tr>';
  }).join(''):'<tr><td class="empty" style="text-align:center" colspan="'+columns[type].length+'">Nenhum registro encontrado para os filtros informados.</td></tr>')+
  '</tbody></table></div>';
 }
@@ -159,11 +155,11 @@ function unassignedNote(routeId){
 }
 function mapPage(){
  const route=db.rotas.find(r=>r.id===selected);
- return heading('Mapa de rotas','Selecione um itinerário para consultar suas paradas na ordem de embarque.',route?action('Editar rota','pencil','data-edit="rotas" data-id="'+route.id+'"','btn primary'):'')+
+ return heading('Mapa de rotas','Selecione um itinerário para consultar suas paradas na ordem de embarque.',route?action('Editar rota','pencil','data-edit="rotas" data-id="'+escape(route.id)+'"','btn primary'):'')+
  '<div class="overview"><section class="panel"><div class="panel-head"><h2>Trajetos e paradas</h2><label class="map-select">Itinerário<select id="map-select">'+options([['','Todas as rotas'],...db.rotas.map(r=>[r.id,r.nome])],selected)+'</select></label></div>'+mapFrame('route-map',true)+'</section>'+
  '<section class="panel"><div class="panel-head"><h2>'+(route?escape(route.nome):'Itinerários cadastrados')+'</h2>'+(route?badge(route.status):'')+'</div>'+(route?
  '<div class="detail"><p><strong>Saída</strong> '+escape(route.saida)+' · '+escape(route.turno)+'</p><p><strong>Motorista</strong> '+escape(driver(route.motorista))+'</p><p><strong>Ocupação</strong> '+occupants(route.id)+' de '+escape(route.vagas)+' vagas</p>'+(hasMetrics(route)?'<p><strong>Percurso</strong> '+escape(routeMetrics(route))+' <small>(estimativa)</small></p>':'')+unassignedNote(route.id)+'</div>'+shareActions(route)+'<ol class="itinerary">'+route.pontos.map((p,i)=>'<li><span class="point-num">'+(i+1)+'</span><div>'+escape(p.nome)+'<small class="boarding">'+icons('users')+plural(boarding(route.id,p.id),'passageiro embarca','passageiros embarcam')+' nesta parada</small>'+navigationLinks(p)+'</div></li>').join('')+'</ol>':
- '<ol class="itinerary">'+db.rotas.map(r=>'<li><span class="line-key" style="--route:'+color(r.id)+'"></span><button class="text-btn" data-map-select="'+r.id+'">'+escape(r.nome)+'</button></li>').join('')+'</ol>')+'</section></div>';
+ '<ol class="itinerary">'+db.rotas.map(r=>'<li><span class="line-key" style="--route:'+color(r.id)+'"></span><button class="text-btn" data-map-select="'+escape(r.id)+'">'+escape(r.nome)+'</button></li>').join('')+'</ol>')+'</section></div>';
 }
 function render(){releaseMap(false);
  $('#navigation').innerHTML='<span class="menu-label">Gestão de transporte</span>'+Object.entries(pages).map(([key,p])=>'<a class="nav-link" href="'+href(key)+'" '+(key===page?'aria-current="page"':'')+'>'+icons(p.icon)+p.nome+'</a>').join('');
@@ -282,7 +278,7 @@ function persist(next){
 function finishEdit(message,focusId){
  dialog.close();
  render();
- const nextFocus=focusId?$('[data-id="'+focusId+'"]',root):$('.page-head .primary',root);
+ const nextFocus=focusId?$('[data-id="'+CSS.escape(focusId)+'"]',root):$('.page-head .primary',root);
  (nextFocus||root).focus({preventScroll:true});
  showToast(message);
 }
@@ -383,8 +379,18 @@ form.addEventListener('click',event=>{
  if(button?.hasAttribute('data-delete')){deleteRecord();return;}
  if(button?.hasAttribute('data-close')){requestClose();return;}
  if(button?.hasAttribute('data-remove')){
-  pendingPoint=null;const index=Number(button.dataset.remove);draft.pontos.splice(index,1);refreshPoints(Math.min(index,draft.pontos.length-1));
-  if(!draft.pontos.length)$('#edit-map').focus();
+  const index=Number(button.dataset.remove);
+  const point=draft.pontos[index];
+  const linked=db.passageiros.filter(p=>p.rota===editing.id&&p.parada===point.id).length;
+  const remove=()=>{
+   pendingPoint=null;draft.pontos.splice(index,1);
+   refreshPoints(Math.min(index,draft.pontos.length-1));
+   if(!draft.pontos.length)$('#edit-map').focus();
+  };
+  if(linked)askConfirm('Ao salvar, '+plural(linked,'passageiro ficará','passageiros ficarão')+' sem parada de embarque.',[
+   {label:'Voltar',icon:'arrow-left'},{label:'Remover parada',icon:'trash',kind:'danger',run:remove}
+  ]);
+  else remove();
   return;
  }
  if(button?.hasAttribute('data-move')){
@@ -409,7 +415,7 @@ document.addEventListener('click',event=>{
  if(data.go)navigate(data.go,data.status);
  if(data.edit)openEditor(data.edit,data.id);
  if(data.view){selected=data.view;navigate('mapa');}
- if(data.mapSelect){selected=page==='painel'&&selected===data.mapSelect?'':data.mapSelect;render();$('[data-map-select="'+data.mapSelect+'"]')?.focus({preventScroll:true});}
+ if(data.mapSelect){selected=page==='painel'&&selected===data.mapSelect?'':data.mapSelect;render();$('[data-map-select="'+CSS.escape(data.mapSelect)+'"]')?.focus({preventScroll:true});}
  if(data.clear!==undefined){query='';filter='';listPage=0;render();$('[name="busca"]').focus();}
  if(data.page){listPage+=Number(data.page);render();($('[data-page="'+data.page+'"]:not(:disabled)')||$('.table-wrap')).focus();}
 });
