@@ -147,4 +147,6 @@ As alternativas consideram rotas ativas com vagas e parada a até 500 m em linha
 
 Ao abrir ou voltar para o PWA, ele verifica a versão publicada. Enquanto estiver visível e conectado, a verificação se repete a cada 20 segundos. Se houver uma edição aberta, a atualização aguarda o fechamento do formulário. Cada publicação no Pages identifica o cache pelo commit, mantendo os arquivos da mesma versão juntos e disponíveis offline.
 
-Na tela **Ocupação**, selecione uma rota para girar a vista da cabine ou abrir a planta superior. Em **Rotas de apoio**, indique a parada, o tamanho do grupo e a tolerância entre saídas no mesmo dia. A busca prioriza a menor diferença de horário e depois a menor distância em linha reta. Confira com o motorista a passagem na parada antes de realocar alguém.
+Na tela **Ocupação**, selecione uma rota para ver o veículo por cima, sem teto, e consultar ou imprimir a lista de passageiros por parada. Em **Rotas de apoio**, indique a parada, o tamanho do grupo e a tolerância entre saídas no mesmo dia. A busca prioriza a menor diferença de horário e depois a menor distância em linha reta. Confira com o motorista a passagem na parada antes de realocar alguém.
+
+![Cabines demonstrativas de van e ônibus vistas de cima](docs/cabines.webp)

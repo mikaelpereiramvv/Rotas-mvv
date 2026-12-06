@@ -427,7 +427,7 @@ document.addEventListener('click',event=>{
   const open=$('.sidebar').classList.toggle('open');button.setAttribute('aria-expanded',String(open));
   if(open) $('.nav-link').focus();
  }
- if(button.id==='cabin-top')setCabinAngle(0);
+ if(button.id==='print-manifest')window.print();
  if(data.go)navigate(data.go,data.status);
  if(data.occupiedRoute){if(button.closest('.alternatives'))fleetFilter='todas';occupiedRoute=data.occupiedRoute;nearbyStop='';render();$('.seat-head h2')?.scrollIntoView({block:'nearest'});}
  if(data.freeSeat){
@@ -440,28 +440,6 @@ document.addEventListener('click',event=>{
  if(data.mapSelect){selected=page==='painel'&&selected===data.mapSelect?'':data.mapSelect;render();$('[data-map-select="'+CSS.escape(data.mapSelect)+'"]')?.focus({preventScroll:true});}
  if(data.clear!==undefined){query='';filter='';listPage=0;render();$('[name="busca"]').focus();}
  if(data.page){listPage+=Number(data.page);render();($('[data-page="'+data.page+'"]:not(:disabled)')||$('.table-wrap')).focus();}
-});
-function setCabinAngle(angle){
- cabinAngle=Math.max(-24,Math.min(24,Math.round(angle)));
- $('#cabin-angle').value=cabinAngle;
- $('.vehicle').style.setProperty('--angle',cabinAngle+'deg');
-}
-root.addEventListener('input',event=>{
- if(event.target.id==='cabin-angle')setCabinAngle(event.target.valueAsNumber);
-});
-root.addEventListener('pointerdown',event=>{
- const stage=event.target.closest('.cabin-stage');
- if(!stage||event.target.closest('button')||!event.isPrimary||event.button!==0)return;
- const startX=event.clientX, initialAngle=cabinAngle;
- const move=e=>{if(e.pointerId===event.pointerId)setCabinAngle(initialAngle+(e.clientX-startX)/3);};
- const end=e=>{
-  if(e.pointerId!==event.pointerId)return;
-  stage.removeEventListener('pointermove',move);
-  stage.removeEventListener('lostpointercapture',end);
- };
- stage.setPointerCapture(event.pointerId);
- stage.addEventListener('pointermove',move);
- stage.addEventListener('lostpointercapture',end);
 });
 root.addEventListener('submit',event=>{
  if(event.target.id==='support-filters'){
@@ -597,7 +575,7 @@ function readTravelRows(values,id){
 }
 
 let occupiedRoute='', occupancyOrder='cheias', fleetFilter='todas', nearbyStop='';
-let groupSize=1, departureWindow=60, cabinAngle=12;
+let groupSize=1, departureWindow=60;
 function departureDifference(a,b){
  const minutes=time=>/^([01]\d|2[0-3]):[0-5]\d$/.test(time)?Number(time.slice(0,2))*60+Number(time.slice(3)):NaN;
  return Math.abs(minutes(a)-minutes(b));
@@ -622,18 +600,37 @@ function nearestRoutes(route,stop){
  }
  return matches.sort((a,b)=>a.difference-b.difference||a.distance-b.distance||b.free-a.free);
 }
+function tripManifest(route,links){
+ const groups=new Map(route.pontos.map(p=>[p.id,[]]));
+ const pending=[];
+ for(const link of links)(groups.get(link.parada)||pending).push(link);
+ function stopGroup(name,people){
+  const rows=people.map(link=>'<li><span>'+escape(link.person.nome)+'</span><small>'+
+   escape([link.sentido||route.sentido,link.poltrona?'Poltrona '+link.poltrona:'Sem poltrona'].filter(Boolean).join(' · '))+'</small></li>');
+  return '<section><h3>'+escape(name)+' <small>('+people.length+')</small></h3>'+
+   (rows.length?'<ul>'+rows.join('')+'</ul>':'<p class="muted">Nenhuma reserva.</p>')+'</section>';
+ }
+ return '<details class="trip-manifest"><summary>Lista de passageiros por parada · '+links.length+'</summary>'+
+  '<div class="manifest-title"><h2>'+escape(route.nome)+'</h2><p>'+escape([route.veiculo,route.saida,driver(route.motorista)].filter(Boolean).join(' · '))+'</p></div>'+
+  '<button type="button" class="btn" id="print-manifest">Imprimir lista da viagem</button>'+
+  route.pontos.map((p,i)=>stopGroup((i+1)+'. '+p.nome,groups.get(p.id))).join('')+
+  (pending.length?stopGroup('Parada a definir',pending):'')+'</details>';
+}
 function seatDiagram(route,info){
  const links=routeLinks(route.id);
  const occupied=new Map(links.filter(l=>l.poltrona).map(l=>[l.poltrona,l]));
  const [left,right]=Object.hasOwn(vehicleLayouts,route.layout)?vehicleLayouts[route.layout]:(info.total<=20?[1,2]:[2,2]);
+ const name=String(route.veiculo||'');
+ const van=/\bvan\b|sprinter|ducato/i.test(name)||(!/[oô]nibus/i.test(name)&&info.total<=20);
  const seats=Array.from({length:info.total},(_,i)=>{
   const link=occupied.get(i+1), number=String(i+1).padStart(2,'0');
   const label='Poltrona '+number+' · '+(link?link.person.nome:'livre');
-  return '<button type="button" class="seat'+(link?' taken':'')+'" aria-label="'+escape(label)+'" title="'+escape(label)+'" style="--col:'+(i%(left+right)+1+(i%(left+right)>=left?1:0))+'" '+(link?'data-edit="passageiros" data-id="'+escape(link.person.id)+'"':'data-free-seat="'+(i+1)+'"')+'>'+number+'</button>';
+  return '<button type="button" class="seat'+(link?' taken':'')+'" aria-label="'+escape(label)+'" title="'+escape(label)+'" style="--col:'+(i%(left+right)+1+(i%(left+right)>=left?1:0))+'" '+(link?'data-edit="passageiros" data-id="'+escape(link.person.id)+'"':'data-free-seat="'+(i+1)+'"')+'><span>'+number+'</span></button>';
  }).join('');
- return '<div class="cabin-controls"><label>Ângulo da cabine<input id="cabin-angle" type="range" min="-24" max="24" value="'+cabinAngle+'"></label><button type="button" class="btn" id="cabin-top">Vista de cima</button></div>'+
-  '<div class="cabin-stage"><div class="vehicle" style="--angle:'+cabinAngle+'deg;--left:'+left+';--right:'+right+'"><div class="vehicle-front">Frente do veículo</div><div class="cockpit" aria-hidden="true"><i></i></div><div class="seat-grid">'+seats+'</div></div></div>'+
-  '<p class="muted">Arraste o corredor para girar a cabine ilustrativa. Selecione uma poltrona livre para vincular uma pessoa ou uma ocupada para abrir o cadastro.</p>'+
+ return tripManifest(route,links)+'<figure class="cabin-stage"><figcaption>'+escape(name||'Veículo')+
+  '<small>Vista superior · frente do veículo ↑</small></figcaption><div class="vehicle-frame '+(van?'van':'coach')+'">'+
+  '<div class="vehicle" style="--left:'+left+';--right:'+right+'"><div class="seat-grid">'+seats+'</div></div></div></figure>'+
+  '<p class="muted">Toque em uma poltrona livre para reservar ou em uma ocupada para consultar o passageiro.</p>'+
   (links.some(l=>!l.poltrona)?'<p class="err">Há passageiros vinculados sem poltrona. Verifique a capacidade cadastrada.</p>':'')+
   '<form id="seat-assign" hidden><label>Pessoa<select name="passenger">'+options([['','Cadastrar nova pessoa'],...recordOptions(db.passageiros.filter(p=>p.status==='Ativo'))],'')+'</select></label><button class="btn primary" type="submit">Vincular à poltrona</button></form>';
 }

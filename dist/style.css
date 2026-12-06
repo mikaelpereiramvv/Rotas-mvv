@@ -35,12 +35,6 @@ label{display:grid;gap:4px;font-size:13px;font-weight:600}input,select{width:100
 .seat-legend{display:flex;gap:12px;margin:12px 0}
 .seat-legend span{padding:4px 8px;border-radius:6px;background:var(--green);color:white}
 .seat-legend span+span{background:white;color:var(--deep);border:1px solid var(--input)}
-.vehicle{width:max-content;max-width:100%;padding:12px 14px;background:#edf1eb;border:1px solid var(--border);border-radius:18px;margin:0 auto 10px}
-.vehicle-front{text-align:center;font-size:12px;padding:2px 0 10px;color:var(--muted)}
-.seat-grid{display:grid;grid-template-columns:repeat(var(--left),40px) 16px repeat(var(--right),40px);gap:6px}
-.seat{grid-column:var(--col);min-height:40px;border:1px solid var(--input);border-radius:7px;background:white;color:var(--green);font-weight:700}
-.seat.taken{background:var(--green);color:white;border-color:var(--green)}
-.seat:hover{outline:2px solid var(--gold);outline-offset:1px}
 #seat-assign:not([hidden]){display:flex;align-items:end;flex-wrap:wrap;gap:8px;margin:12px 0}
 #seat-assign label{flex:1;min-width:140px}
 .alternatives,.travel-links{border-top:1px solid var(--border);margin-top:16px;padding-top:12px}
@@ -51,26 +45,36 @@ label{display:grid;gap:4px;font-size:13px;font-weight:600}input,select{width:100
 .travel-row legend{font-weight:600}
 .travel-row button{grid-column:1/-1;justify-self:start}
 @media(max-width:760px){.occupancy-layout{grid-template-columns:1fr}}
-@media(max-width:360px){.seat-grid{grid-template-columns:repeat(var(--left),34px) 10px repeat(var(--right),34px);gap:4px}.travel-row{grid-template-columns:1fr}}
 
-/* Cabine em corte. O corredor e cada poltrona acompanham a capacidade cadastrada. */
-.cabin-controls,#support-filters{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:12px 0}
-.cabin-controls label,#support-filters label{flex:1;min-width:105px}
-.cabin-controls input{width:100%;accent-color:var(--green)}
-.cabin-stage{padding:18px 6px;overflow:hidden;border-radius:14px;background:radial-gradient(ellipse at center,#edf2ef,#d7e1dc)}
-.vehicle{position:relative;transform:perspective(1100px) rotateY(var(--angle));width:max-content;margin:auto;padding:12px 12px 24px;border:5px solid #61756e;border-radius:44px 44px 28px 28px;background:repeating-linear-gradient(0deg,#293d39 0 2px,#334944 2px 5px);box-shadow:inset 4px 0 0 #a1b3aa,inset -4px 0 0 #889c94,8px 7px 13px #233a3640}
-.vehicle-front{color:white;background:linear-gradient(155deg,#7baba9,#294943 70%);border:2px solid #172d2b;border-radius:28px 28px 8px 8px;padding:8px;font-weight:600}
-.cockpit{height:30px;margin:0 4px 8px;background:linear-gradient(#465651,#23312f);border-radius:2px 2px 9px 9px}
-.cockpit i{display:inline-block;width:22px;height:22px;margin:3px 8px;border:3px solid #bac8c2;border-radius:50%;background:linear-gradient(90deg,transparent 42%,#acbcb3 43% 56%,transparent 57%)}
-.seat{position:relative;min-height:44px;border:2px solid #a6b5b0;border-bottom:6px solid #acbbb5;border-radius:9px 9px 6px 6px;background:linear-gradient(135deg,#fff,#dce7e1);box-shadow:inset 3px 0 #bccbc3,inset -3px 0 #bac9c1,1px 3px 2px #132c25}
-.seat.taken{border-color:#59866d;border-bottom-color:#24553c;background:linear-gradient(135deg,#43865c,#245138);box-shadow:inset 3px 0 #59896a,inset -3px 0 #496f58,1px 3px 2px #132c25}
-.seat.taken::after{content:'';position:absolute;bottom:2px;left:40%;width:20%;height:2px;background:white;border-radius:2px}
-.seat:focus-visible{outline:3px solid #ffd47d;z-index:1}
+@media(max-width:360px){.travel-row{grid-template-columns:1fr}}
+#support-filters{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:12px 0}
+#support-filters label{flex:1;min-width:105px}
 .support-link{display:inline-block;color:var(--green);text-decoration:underline;margin:6px 0}
-.cabin-stage{touch-action:pan-y;cursor:grab}
-.cabin-stage:active{cursor:grabbing}
-.vehicle{border-inline-width:7px;box-shadow:inset 4px 0 0 #bac7c1,inset -4px 0 0 #778d81,4px 0 #51665b,7px 2px #385045,12px 10px 15px #233a3650}
-.vehicle::before,.vehicle::after{content:'';position:absolute;top:66px;bottom:24px;width:4px;background:repeating-linear-gradient(to bottom,#a2c8c7 0 28px,#3e5e57 30px 34px,#1c3933 34px 43px);border-radius:4px;pointer-events:none}
-.vehicle::before{left:0}.vehicle::after{right:0}
-.seat::before{content:'';position:absolute;top:1px;left:18%;right:18%;height:6px;border-radius:5px;background:linear-gradient(#fff,#c6d4cc);box-shadow:0 1px 2px #19352866}
-.seat.taken::before{background:linear-gradient(#639a70,#427d54)}
+.trip-manifest{margin:12px 0;padding:12px;border:1px solid var(--border);border-radius:8px}
+.trip-manifest summary{font-weight:650;cursor:pointer}
+.trip-manifest h3{font-size:15px;margin:10px 0 4px}
+.trip-manifest ul{padding:0;list-style:none;margin:0}
+.trip-manifest li{display:flex;gap:10px;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)}
+.manifest-title{margin-top:16px}
+.cabin-stage{margin:12px 0;border-radius:12px;background:radial-gradient(ellipse at center,#ccd5d1,#edf2ef 85%);padding:18px 8px}
+.cabin-stage figcaption{text-align:center;color:#243b31;font-weight:700}
+.cabin-stage figcaption small{display:block;font-weight:500;margin:4px 0 14px}
+.vehicle-frame{container-type:inline-size;width:min(100%,340px);margin:auto}
+.vehicle-frame.van{width:min(100%,290px)}
+.vehicle{position:relative;isolation:isolate;padding:var(--nose) var(--rail) var(--tail);filter:drop-shadow(5px 7px 4px #1c2d2847)}
+.vehicle::before{content:"";position:absolute;inset:0;z-index:-1;border-style:solid;border-color:transparent;border-width:var(--nose) 0 var(--tail);border-image:var(--body) var(--slices) fill / var(--nose) 0 var(--tail) stretch}
+.seat-grid{display:grid;grid-template-columns:repeat(var(--left),minmax(0,1fr)) 8% repeat(var(--right),minmax(0,1fr));gap:3px;align-items:center}
+.seat{grid-column:var(--col);position:relative;display:grid;place-items:center;min-height:44px;aspect-ratio:1/1.12;width:100%;border:none;background:transparent url(cabine/poltrona.webp) center/94% 94% no-repeat;color:#23392e;cursor:pointer}
+.seat span{font:700 11px/1.4 system-ui;padding:0 4px;border:1px solid #fff;border-radius:3px;background:#edf6f0}
+.seat.taken span,.seat-legend span:first-child{background:#175434;color:white}
+.seat.taken span::before{content:'✓ ';font-size:9px}
+.seat:is(:hover,:focus-visible){outline:2px solid #cf9e35;outline-offset:-2px;border-radius:6px}
+@media print{
+ body:has(.trip-manifest[open]) :is(.sidebar,.topbar,.skip,.toast,.page-head,.stats,.seat-head,.support-link,.alternatives,.seat-legend,.cabin-stage,#seat-assign,.occupancy-layout>.occupancy-panel:first-child,.trip-manifest summary,#print-manifest){display:none!important}
+ body:has(.trip-manifest[open]) :is(.layout,.occupancy-layout,.main,main,.occupancy-panel,.trip-manifest){display:block;margin:0;padding:0;border:0;box-shadow:none}
+ .trip-manifest[open]~*{display:none!important}
+ .trip-manifest h3{break-after:avoid}.trip-manifest li{break-inside:avoid}
+}
+/* As extremidades mantêm a escala da imagem; só o piso central acompanha as fileiras. */
+.coach{--body:url(cabine/onibus.webp);--slices:285 0 53;--nose:84.07cqw;--tail:15.63cqw;--rail:15%}
+.van{--body:url(cabine/van.webp);--slices:310 0 47;--nose:79.49cqw;--tail:12.05cqw;--rail:19%}

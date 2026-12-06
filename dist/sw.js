@@ -1,7 +1,7 @@
 'use strict';
 // Service worker do Rotas MVV: funcionamento offline do aplicativo e cache leve de blocos de mapa.
 // A publicação incorpora o identificador da versão. Para testes locais, altere VERSION ao trocar os arquivos do SHELL.
-const VERSION = 'v5';
+const VERSION = 'v6';
 const PREFIX = 'rotas-mvv-';
 const SHELL_CACHE = PREFIX + 'app-' + (self.ROTAS_PAGES_REVISION || VERSION);
 const TILE_CACHE = PREFIX + 'mapas-v3';
@@ -9,6 +9,9 @@ const SHELL = [
   './',
   'index.html',
   'style.css',
+  'cabine/van.webp',
+  'cabine/onibus.webp',
+  'cabine/poltrona.webp',
   'primeicons.css',
   'fonts/primeicons.woff2',
   'leaflet/leaflet.css',

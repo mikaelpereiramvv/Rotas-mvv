@@ -44,7 +44,7 @@ test('registra o service worker e abre sem conexão após a primeira visita', as
     for (const key of await caches.keys()) for (const req of await (await caches.open(key)).keys()) urls.push(req.url);
     return urls;
   });
-  for (const file of ['index.html', 'app.js', 'services.js', 'geo.js', 'style.css', 'leaflet/leaflet.js', 'fonts/primeicons.woff2', 'manifest.webmanifest']) {
+  for (const file of ['index.html', 'app.js', 'services.js', 'geo.js', 'style.css', 'leaflet/leaflet.js', 'fonts/primeicons.woff2', 'manifest.webmanifest', 'cabine/van.webp', 'cabine/onibus.webp', 'cabine/poltrona.webp']) {
     expect(cached.some(url => url.endsWith('/' + file)), file).toBe(true);
   }
   // As APIs de endereços e rotas nunca são guardadas pelo service worker.

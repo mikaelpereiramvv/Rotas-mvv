@@ -221,8 +221,10 @@ test('cabine e simulação de apoio respeitam o tamanho do grupo e o horário', 
   await page.goto('/#/rotas-transporte/ocupacao');
   await page.locator('[data-occupied-route="r2"]').click();
   await expect(page.locator('.seat')).toHaveCount(20);
-  await page.getByRole('button', { name: 'Vista de cima' }).click();
-  await expect(page.locator('#cabin-angle')).toHaveValue('0');
+  await expect(page.locator('.vehicle-frame.coach')).toBeVisible();
+  await page.getByText('Lista de passageiros por parada · 3').click();
+  await expect(page.locator('.trip-manifest section').filter({ hasText:'Parada a definir' })).toContainText('Felipe Gomes');
+  await expect(page.locator('.trip-manifest section').filter({ hasText:'Praça de Craíbas' })).toContainText('Daniel Silva');
   await page.locator('#nearby-stop').selectOption('r2-4');
   const results = page.locator('.alternatives li');
   await expect(results.filter({ hasText: 'Arapiraca' })).toContainText('30 min');
