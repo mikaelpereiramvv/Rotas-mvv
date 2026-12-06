@@ -1,0 +1,10 @@
+exclude:
+  - README.md
+  - tests
+  - scripts
+  - node_modules
+  - package.json
+  - package-lock.json
+  - playwright.config.js
+  - eslint.config.mjs
+  - netlify.toml

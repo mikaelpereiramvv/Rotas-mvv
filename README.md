@@ -67,7 +67,7 @@ O site é a pasta `dist/` como está: **não há comando de build**.
 | **Cloudflare Pages** (recomendado para repositório privado) | Workers & Pages → Create → Pages → conectar o GitHub e escolher o repositório. Framework: *None*; comando de build: vazio; diretório de saída: `dist`. | Plano gratuito com repositório privado. Usa os cabeçalhos de `dist/_headers`. |
 | **Netlify** | Add new site → Import from Git. As configurações vêm de `netlify.toml` (`publish = "dist"`, sem build). | Plano gratuito com repositório privado. Usa os cabeçalhos de `netlify.toml` (e também lê `dist/_headers`, que tem o mesmo conteúdo). |
 | **Vercel** | Add New → Project → importar o repositório. Framework: *Other*; Build Command: vazio (sobrescrever); Output Directory: `dist`. | Plano Hobby gratuito (uso não comercial). Os cabeçalhos de segurança não são aplicados sem um `vercel.json`. |
-| **GitHub Pages** | Settings → Pages → Source: *GitHub Actions*. O workflow `.github/workflows/pages.yml` publica `dist/` em cada push na `main` enquanto o repositório é público. | **Em repositório privado exige plano pago.** No plano gratuito, só com o repositório público. Não permite cabeçalhos HTTP próprios. |
+| **GitHub Pages** | Settings → Pages → *Deploy from a branch* → **main** → **/(root)** → Save. O endereço e o escopo do PWA instalado continuam os mesmos. Também é possível escolher *GitHub Actions*. O workflow `.github/workflows/pages.yml` publica `dist/` em cada push na `main` enquanto o repositório é público. | **Em repositório privado exige plano pago.** No plano gratuito, só com o repositório público. Não permite cabeçalhos HTTP próprios. |
 
 A hospedagem configurada em `.openai/hosting.json` também aponta para `dist/` e continua válida.
 
@@ -146,3 +146,5 @@ Em **Passageiros**, adicione uma viagem por rota e escolha a poltrona. A opção
 As alternativas consideram rotas ativas com vagas e parada a até 500 m em linha reta. Quando as duas rotas informam o sentido, ele deve coincidir. Confira horário e acesso ao ponto antes de transferir a pessoa.
 
 Ao abrir ou voltar para o PWA, ele verifica a versão publicada. Enquanto estiver visível e conectado, a verificação se repete a cada 20 segundos. Se houver uma edição aberta, a atualização aguarda o fechamento do formulário. Cada publicação no Pages identifica o cache pelo commit, mantendo os arquivos da mesma versão juntos e disponíveis offline.
+
+Na tela **Ocupação**, selecione uma rota para girar a vista da cabine ou abrir a planta superior. Em **Rotas de apoio**, indique a parada, o tamanho do grupo e a tolerância entre saídas no mesmo dia. A busca prioriza a menor diferença de horário e depois a menor distância em linha reta. Confira com o motorista a passagem na parada antes de realocar alguém.

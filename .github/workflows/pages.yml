@@ -19,8 +19,22 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  source:
+    runs-on: ubuntu-latest
     if: ${{ !github.event.repository.private }}
+    outputs:
+      mode: ${{ steps.pages.outputs.mode }}
+    steps:
+      - id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mode=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type) || exit 1
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: source
+    if: needs.source.outputs.mode == 'workflow'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

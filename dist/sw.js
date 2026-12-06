@@ -1,9 +1,9 @@
 'use strict';
 // Service worker do Rotas MVV: funcionamento offline do aplicativo e cache leve de blocos de mapa.
 // A publicação incorpora o identificador da versão. Para testes locais, altere VERSION ao trocar os arquivos do SHELL.
-const VERSION = 'v4';
+const VERSION = 'v5';
 const PREFIX = 'rotas-mvv-';
-const SHELL_CACHE = PREFIX + 'app-' + VERSION;
+const SHELL_CACHE = PREFIX + 'app-' + (self.ROTAS_PAGES_REVISION || VERSION);
 const TILE_CACHE = PREFIX + 'mapas-v3';
 const SHELL = [
   './',
@@ -28,7 +28,10 @@ const SHELL = [
   'icons/icon-512.png',
   'icons/icon-maskable-512.png',
   'icons/apple-touch-icon.png'
-];
+].map(path => {
+  if (self.ROTAS_PAGES_REVISION && !['./', 'index.html', 'manifest.webmanifest'].includes(path)) return 'dist/' + path;
+  return path;
+});
 // Blocos de mapa: só guarda o que o usuário já viu (sem download em massa, conforme a política de uso
 // dos blocos do OpenStreetMap), com limite de entradas e validade.
 const TILE_HOSTS = [/^tile\.openstreetmap\.org$/, /^[a-d]\.basemaps\.cartocdn\.com$/, /^[a-c]\.tile\.opentopomap\.org$/];

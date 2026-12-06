@@ -1,0 +1,6 @@
+---
+layout: none
+permalink: /sw.js
+---
+self.ROTAS_PAGES_REVISION = '{{ site.github.build_revision }}';
+importScripts('./dist/sw.js');

@@ -417,6 +417,7 @@ form.addEventListener('click',event=>{
  if(button?.hasAttribute('data-undo')){draft.tracado?.pop();clearRouteMetrics();drawEditor();trackStatus();}
 });
 document.addEventListener('click',event=>{
+ if(event.target.closest('[data-support-link]')){event.preventDefault();($('#nearby-stop')||$('#support')).focus();$('#support').scrollIntoView({block:'start'});return;}
  const nav=event.target.closest('.nav-link');
  if(nav){query='';filter='';listPage=0;if(location.hash===nav.getAttribute('href'))syncNavigation();return;}
  const button=event.target.closest('button');
@@ -426,8 +427,9 @@ document.addEventListener('click',event=>{
   const open=$('.sidebar').classList.toggle('open');button.setAttribute('aria-expanded',String(open));
   if(open) $('.nav-link').focus();
  }
+ if(button.id==='cabin-top')setCabinAngle(0);
  if(data.go)navigate(data.go,data.status);
- if(data.occupiedRoute){occupiedRoute=data.occupiedRoute;nearbyStop='';render();$('.seat-head h2')?.scrollIntoView({block:'nearest'});}
+ if(data.occupiedRoute){if(button.closest('.alternatives'))fleetFilter='todas';occupiedRoute=data.occupiedRoute;nearbyStop='';render();$('.seat-head h2')?.scrollIntoView({block:'nearest'});}
  if(data.freeSeat){
   const assign=$('#seat-assign');assign.hidden=false;assign.dataset.seat=data.freeSeat;
   assign.querySelector('button').textContent='Vincular à poltrona '+data.freeSeat;
@@ -439,7 +441,35 @@ document.addEventListener('click',event=>{
  if(data.clear!==undefined){query='';filter='';listPage=0;render();$('[name="busca"]').focus();}
  if(data.page){listPage+=Number(data.page);render();($('[data-page="'+data.page+'"]:not(:disabled)')||$('.table-wrap')).focus();}
 });
+function setCabinAngle(angle){
+ cabinAngle=Math.max(-24,Math.min(24,Math.round(angle)));
+ $('#cabin-angle').value=cabinAngle;
+ $('.vehicle').style.setProperty('--angle',cabinAngle+'deg');
+}
+root.addEventListener('input',event=>{
+ if(event.target.id==='cabin-angle')setCabinAngle(event.target.valueAsNumber);
+});
+root.addEventListener('pointerdown',event=>{
+ const stage=event.target.closest('.cabin-stage');
+ if(!stage||event.target.closest('button')||!event.isPrimary||event.button!==0)return;
+ const startX=event.clientX, initialAngle=cabinAngle;
+ const move=e=>{if(e.pointerId===event.pointerId)setCabinAngle(initialAngle+(e.clientX-startX)/3);};
+ const end=e=>{
+  if(e.pointerId!==event.pointerId)return;
+  stage.removeEventListener('pointermove',move);
+  stage.removeEventListener('lostpointercapture',end);
+ };
+ stage.setPointerCapture(event.pointerId);
+ stage.addEventListener('pointermove',move);
+ stage.addEventListener('lostpointercapture',end);
+});
 root.addEventListener('submit',event=>{
+ if(event.target.id==='support-filters'){
+  event.preventDefault();
+  groupSize=Number(event.target.elements.group.value);
+  departureWindow=Number(event.target.elements.window.value);
+  render();$('#support-results').focus();return;
+ }
  if(event.target.id==='seat-assign'){
   event.preventDefault();
   openEditor('passageiros',new FormData(event.target).get('passenger'),{rota:occupiedRoute,poltrona:Number(event.target.dataset.seat)});return;
@@ -450,6 +480,7 @@ root.addEventListener('submit',event=>{
  query=data.get('busca').trim();filter=data.get('status');listPage=0;render();$('[name="busca"]').focus();
 });
 root.addEventListener('change',event=>{
+ if(event.target.id==='fleet-filter'){fleetFilter=event.target.value;occupiedRoute='';nearbyStop='';render();$('#fleet-filter').focus();}
  if(event.target.id==='occupancy-order'){occupancyOrder=event.target.value;render();$('#occupancy-order').focus();}
  if(event.target.id==='nearby-stop'){nearbyStop=event.target.value;render();$('#nearby-stop').focus();}
  if(event.target.id==='map-select'){selected=event.target.value;render();$('#map-select').focus();}
@@ -565,7 +596,12 @@ function readTravelRows(values,id){
  return links;
 }
 
-let occupiedRoute='', occupancyOrder='cheias', nearbyStop='';
+let occupiedRoute='', occupancyOrder='cheias', fleetFilter='todas', nearbyStop='';
+let groupSize=1, departureWindow=60, cabinAngle=12;
+function departureDifference(a,b){
+ const minutes=time=>/^([01]\d|2[0-3]):[0-5]\d$/.test(time)?Number(time.slice(0,2))*60+Number(time.slice(3)):NaN;
+ return Math.abs(minutes(a)-minutes(b));
+}
 function occupancyInfo(route){
  const used=occupants(route.id), total=capacity(route), free=Math.max(0,total-used), rate=total?used/total:0;
  const state=used>=total&&total?'Lotada':rate>=.8?'Perto de lotar':total?'Com vagas':'Sem capacidade';
@@ -573,11 +609,18 @@ function occupancyInfo(route){
 }
 function nearestRoutes(route,stop){
  if(!stop||!located(stop))return [];
- return db.rotas.filter(r=>r.id!==route.id&&r.status==='Ativa'&&occupancyInfo(r).free>0&&(!route.sentido||!r.sentido||route.sentido===r.sentido))
-  .flatMap(r=>{
-   const nearest=r.pontos.map(p=>({point:p,distance:distanceMeters(stop,p)})).sort((a,b)=>a.distance-b.distance)[0];
-   return nearest?.distance<=500?[{route:r,...nearest}]:[];
-  }).sort((a,b)=>a.distance-b.distance||a.route.saida.localeCompare(b.route.saida));
+ const matches=[];
+ for(const candidate of db.rotas){
+  if(candidate.id===route.id||candidate.status!=='Ativa')continue;
+  if(route.sentido&&candidate.sentido&&route.sentido!==candidate.sentido)continue;
+  const free=occupancyInfo(candidate).free;
+  const difference=departureDifference(route.saida,candidate.saida);
+  if(free<groupSize||!Number.isFinite(difference)||difference>departureWindow)continue;
+  const nearest=candidate.pontos.map(point=>({point,distance:distanceMeters(stop,point)}))
+   .sort((a,b)=>a.distance-b.distance)[0];
+  if(nearest?.distance<=500)matches.push({route:candidate,...nearest,free,difference});
+ }
+ return matches.sort((a,b)=>a.difference-b.difference||a.distance-b.distance||b.free-a.free);
 }
 function seatDiagram(route,info){
  const links=routeLinks(route.id);
@@ -588,8 +631,9 @@ function seatDiagram(route,info){
   const label='Poltrona '+number+' · '+(link?link.person.nome:'livre');
   return '<button type="button" class="seat'+(link?' taken':'')+'" aria-label="'+escape(label)+'" title="'+escape(label)+'" style="--col:'+(i%(left+right)+1+(i%(left+right)>=left?1:0))+'" '+(link?'data-edit="passageiros" data-id="'+escape(link.person.id)+'"':'data-free-seat="'+(i+1)+'"')+'>'+number+'</button>';
  }).join('');
- return '<div class="vehicle" style="--left:'+left+';--right:'+right+'"><div class="vehicle-front">Frente do veículo</div><div class="seat-grid">'+seats+'</div></div>'+
-  '<p class="muted">Poltronas numeradas em arranjo ilustrativo. Selecione uma poltrona livre para vincular uma pessoa ou uma ocupada para abrir o cadastro.</p>'+
+ return '<div class="cabin-controls"><label>Ângulo da cabine<input id="cabin-angle" type="range" min="-24" max="24" value="'+cabinAngle+'"></label><button type="button" class="btn" id="cabin-top">Vista de cima</button></div>'+
+  '<div class="cabin-stage"><div class="vehicle" style="--angle:'+cabinAngle+'deg;--left:'+left+';--right:'+right+'"><div class="vehicle-front">Frente do veículo</div><div class="cockpit" aria-hidden="true"><i></i></div><div class="seat-grid">'+seats+'</div></div></div>'+
+  '<p class="muted">Arraste o corredor para girar a cabine ilustrativa. Selecione uma poltrona livre para vincular uma pessoa ou uma ocupada para abrir o cadastro.</p>'+
   (links.some(l=>!l.poltrona)?'<p class="err">Há passageiros vinculados sem poltrona. Verifique a capacidade cadastrada.</p>':'')+
   '<form id="seat-assign" hidden><label>Pessoa<select name="passenger">'+options([['','Cadastrar nova pessoa'],...recordOptions(db.passageiros.filter(p=>p.status==='Ativo'))],'')+'</select></label><button class="btn primary" type="submit">Vincular à poltrona</button></form>';
 }
@@ -599,20 +643,23 @@ function occupancyPage(){
  const active=rows.filter(row=>row.route.status==='Ativa');
  const count=(label,value)=>'<div class="panel occupancy-kpi"><small>'+label+'</small><strong>'+value+'</strong></div>';
  const sortBy=occupancyOrder==='livres'?(a,b)=>b.free-a.free:occupancyOrder==='horario'?(a,b)=>a.route.saida.localeCompare(b.route.saida):(a,b)=>b.rate-a.rate;
- rows.sort(sortBy);
+ const visible=rows.filter(row=>fleetFilter==='todas'||(row.route.status==='Ativa'&&
+  (fleetFilter==='apoio'?row.free>0:row.state==='Lotada'||row.state==='Perto de lotar')));
+ visible.sort(sortBy);
  const info=route&&occupancyInfo(route);
  const locatedStops=route?.pontos.filter(located)||[];
  const point=locatedStops.find(p=>p.id===nearbyStop)||locatedStops[0];
  const alternatives=route&&nearestRoutes(route,point);
- return heading('Ocupação das rotas','Compare a disponibilidade por saída. Uma pessoa com ida e volta em veículos diferentes ocupa uma vaga em cada rota.')+
+ return heading('Ocupação das rotas','Ocupação prevista pelos vínculos ativos. Cada viagem de ida ou volta reserva uma poltrona.')+
  '<div class="stats">'+count('Rotas cadastradas',rows.length)+count('Vagas livres nas rotas ativas',active.reduce((n,r)=>n+r.free,0))+count('Ativas perto de lotar',active.filter(r=>r.state==='Perto de lotar').length)+count('Ativas lotadas',active.filter(r=>r.state==='Lotada').length)+'</div>'+
- '<div class="occupancy-layout"><section class="panel occupancy-panel"><h2>Rotas cadastradas</h2><label>Ordenar por<select id="occupancy-order">'+options([['cheias','Mais cheias'],['livres','Mais vagas livres'],['horario','Horário de saída']],occupancyOrder)+'</select></label>'+
- (rows.length?rows.map(r=>'<button type="button" class="occupancy-route" data-occupied-route="'+escape(r.route.id)+'" aria-pressed="'+(r.route.id===occupiedRoute)+'"><span><strong>'+escape(r.route.nome)+'</strong><small>'+escape([r.route.veiculo,r.route.saida,r.route.sentido,r.route.status].filter(Boolean).join(' · '))+'</small></span><span><strong>'+r.used+' / '+r.total+'</strong><small>'+r.free+' livres · '+r.state+'</small></span><progress aria-label="Ocupação de '+escape(r.route.nome)+'" max="100" value="'+Math.round(Math.min(1,r.rate)*100)+'"></progress></button>').join(''):'<p>Nenhuma rota cadastrada.</p>')+
+ '<div class="occupancy-layout"><section class="panel occupancy-panel"><h2>Rotas cadastradas</h2><label>Mostrar<select id="fleet-filter">'+options([['todas','Todas as rotas'],['pressao','Ativas lotadas ou perto de lotar'],['apoio','Ativas com vagas']],fleetFilter)+'</select></label><label>Ordenar por<select id="occupancy-order">'+options([['cheias','Mais cheias'],['livres','Mais vagas livres'],['horario','Horário de saída']],occupancyOrder)+'</select></label>'+
+ (visible.length?visible.map(r=>'<button type="button" class="occupancy-route" data-occupied-route="'+escape(r.route.id)+'" aria-pressed="'+(r.route.id===occupiedRoute)+'"><span><strong>'+escape(r.route.nome)+'</strong><small>'+escape([r.route.veiculo,r.route.saida,r.route.sentido,r.route.status].filter(Boolean).join(' · '))+'</small></span><span><strong>'+r.used+' / '+r.total+'</strong><small>'+r.free+' livres · '+r.state+'</small></span><progress aria-label="Ocupação de '+escape(r.route.nome)+'" max="100" value="'+Math.round(Math.min(1,r.rate)*100)+'"></progress></button>').join(''):'<p>Nenhuma rota com esses critérios.</p>')+
  '</section><section class="panel occupancy-panel">'+(route?
  '<div class="seat-head"><div><h2>'+escape(route.nome)+'</h2><p>'+info.used+' ocupadas · '+info.free+' livres · '+info.state+'</p></div>'+action('Editar rota','pencil','data-edit="rotas" data-id="'+escape(route.id)+'"')+'</div>'+
+ (info.rate>=.8?'<a class="support-link" href="#support" data-support-link>Consultar rotas de apoio</a>':'')+
  '<div class="seat-legend"><span>Ocupada</span><span>Livre</span></div>'+seatDiagram(route,info)+
- '<section class="alternatives"><h2>Rotas alternativas</h2>'+(point?'<label>Parada de referência<select id="nearby-stop">'+options(recordOptions(locatedStops),point.id)+'</select></label><p class="muted">Rotas ativas com vagas e parada a até 500 m em linha reta. Confira o horário, o sentido e o acesso antes de transferir.</p>'+
- (alternatives.length?'<ul>'+alternatives.map(a=>'<li><strong>'+escape(a.route.nome)+'</strong><small>'+escape([a.route.saida,a.route.sentido||'Sentido não informado',a.point.nome].join(' · '))+' · '+Math.round(a.distance)+' m · '+occupancyInfo(a.route).free+' vagas livres</small>'+action('Ver poltronas','th-large','data-occupied-route="'+escape(a.route.id)+'"')+'</li>').join('')+'</ul>':'<p>Nenhuma alternativa com os critérios acima.</p>'):'<p>Localize uma parada desta rota para buscar alternativas.</p>')+'</section>':'<h2>Mapa de poltronas</h2><p>Selecione uma rota para visualizar e gerenciar suas poltronas.</p>')+'</section></div>';
+ '<section class="alternatives" id="support" tabindex="-1"><h2>Rotas de apoio</h2>'+(point?'<label>Parada de referência<select id="nearby-stop">'+options(recordOptions(locatedStops),point.id)+'</select></label><form id="support-filters"><label>Pessoas sem vaga<input name="group" type="number" min="1" max="1000" required value="'+groupSize+'"></label><label>Diferença entre saídas<select name="window">'+options([['15','Até 15 min'],['30','Até 30 min'],['60','Até 1 hora'],['120','Até 2 horas'],['1440','Qualquer horário']],String(departureWindow))+'</select></label><button class="btn" type="submit">Buscar apoio</button></form><p class="muted">Paradas a até 500 m em linha reta. Compare as saídas no mesmo dia e confirme o horário de passagem, o sentido e o caminho a pé.</p><p id="support-results" tabindex="-1">'+alternatives.length+' rota(s) com lugar para o grupo.</p>'+
+ (alternatives.length?'<ul>'+alternatives.map(a=>'<li><strong>'+escape(a.route.nome)+'</strong><small>'+escape([a.route.saida,route.sentido&&a.route.sentido?a.route.sentido:'Confirmar sentido',a.point.nome].join(' · '))+' · '+Math.round(a.distance)+' m · '+a.free+' vagas livres · diferença de '+a.difference+' min entre saídas</small>'+action('Ver poltronas','th-large','data-occupied-route="'+escape(a.route.id)+'"')+'</li>').join('')+'</ul>':'<p>Nenhuma alternativa com os critérios acima.</p>'):'<p>Localize uma parada desta rota para buscar alternativas.</p>')+'</section>':'<h2>Mapa de poltronas</h2><p>Selecione uma rota para visualizar e gerenciar suas poltronas.</p>')+'</section></div>';
 }
 
 db=loadData();

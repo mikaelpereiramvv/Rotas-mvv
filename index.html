@@ -1,0 +1,5 @@
+---
+layout: none
+---
+{% capture app %}{% include_relative dist/index.html %}{% endcapture %}
+{{ app | replace: 'src="', 'src="dist/' | replace: 'href="icons/', 'href="dist/icons/' | replace: 'href="primeicons.css"', 'href="dist/primeicons.css"' | replace: 'href="style.css"', 'href="dist/style.css"' | replace: 'href="leaflet/', 'href="dist/leaflet/' }}

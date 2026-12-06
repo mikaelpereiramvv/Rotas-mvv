@@ -1,0 +1,5 @@
+---
+layout: none
+---
+{% capture manifest %}{% include_relative dist/manifest.webmanifest %}{% endcapture %}
+{{ manifest | replace: '"icons/', '"dist/icons/' }}

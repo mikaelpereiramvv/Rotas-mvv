@@ -215,3 +215,23 @@ test('reserva ida e volta em veículos diferentes no mesmo ponto residencial', a
   await page.locator('#nearby-stop').selectOption('r2-4');
   await expect(page.locator('.alternatives').getByText('Arapiraca · Unidade MVV', {exact:true})).toBeVisible();
 });
+
+test('cabine e simulação de apoio respeitam o tamanho do grupo e o horário', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto('/#/rotas-transporte/ocupacao');
+  await page.locator('[data-occupied-route="r2"]').click();
+  await expect(page.locator('.seat')).toHaveCount(20);
+  await page.getByRole('button', { name: 'Vista de cima' }).click();
+  await expect(page.locator('#cabin-angle')).toHaveValue('0');
+  await page.locator('#nearby-stop').selectOption('r2-4');
+  const results = page.locator('.alternatives li');
+  await expect(results.filter({ hasText: 'Arapiraca' })).toContainText('30 min');
+  await page.getByLabel('Pessoas sem vaga').fill('100');
+  await page.getByRole('button', { name: 'Buscar apoio' }).click();
+  await expect(results).toHaveCount(0);
+  await page.getByLabel('Pessoas sem vaga').fill('2');
+  await page.getByLabel('Diferença entre saídas').selectOption('15');
+  await page.getByRole('button', { name: 'Buscar apoio' }).click();
+  await expect(results).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
