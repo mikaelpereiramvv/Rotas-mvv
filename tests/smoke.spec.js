@@ -237,3 +237,25 @@ test('cabine e simulação de apoio respeitam o tamanho do grupo e o horário', 
   await expect(results).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test('centraliza uma parada e abre a cabine da mesma rota no celular', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(pagePath.rotas);
+  await page.locator('[data-view="r1"]').click();
+  await page.locator('[data-point="1"]').click();
+  await expect(page.locator('.leaflet-popup-content')).toContainText('Ponto Primavera');
+  await page.getByRole('button', { name: 'Ampliar mapa' }).click();
+  await expect(page.locator('.mvv-expanded')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.mvv-expanded')).toHaveCount(0);
+  await page.locator('[data-cabin="r1"]').click();
+  await expect(page.locator('.seat-head')).toContainText('Arapiraca');
+  await expect(page.locator('.seat')).toHaveCount(32);
+  const height = await page.locator('.vehicle').evaluate(el => el.offsetHeight);
+  await page.getByRole('button', { name: 'Vista compacta' }).click();
+  expect(await page.locator('.vehicle').evaluate(el => el.offsetHeight)).toBeLessThan(height);
+  await page.getByRole('button', { name: 'Destacar livres' }).click();
+  await page.locator('[data-free-seat="4"]').click();
+  await expect(page.locator('#seat-assign')).toBeVisible();
+  await expect(page.locator('.seat[aria-pressed=true]')).toHaveAttribute('data-free-seat', '4');
+});

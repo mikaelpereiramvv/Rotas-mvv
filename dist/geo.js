@@ -69,6 +69,41 @@ function currentPosition(){
   );
  });
 }
+function mapTools(view){
+ const control=L.control({position:'topleft'});
+ control.onAdd=()=>{
+  const box=L.DomUtil.create('div','leaflet-bar mvv-map-tools');
+  L.DomEvent.disableClickPropagation(box);
+  function addTool(label,icon,run){
+   const button=L.DomUtil.create('button','',box);
+   button.type='button';
+   button.title=label;
+   button.setAttribute('aria-label',label);
+   button.innerHTML=icons(icon);
+   button.addEventListener('click',run);
+   return button;
+  }
+  addTool('Enquadrar trajeto','bullseye',()=>fitRoutes(view));
+  const expand=addTool('Ampliar mapa','expand',()=>{
+   const full=view.el.parentElement.classList.toggle('mvv-expanded');
+   const label=full?'Reduzir mapa':'Ampliar mapa';
+   expand.title=label;
+   expand.setAttribute('aria-label',label);
+   expand.innerHTML=icons(full?'window-minimize':'expand');
+   view.map.invalidateSize({animate:false});
+   fitRoutes(view);
+  });
+  view.closeExpanded=()=>{if(view.el.parentElement.classList.contains('mvv-expanded'))expand.click();};
+  return box;
+ };
+ return control;
+}
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&!dialog.open)geoViews.get(false)?.closeExpanded();
+});
+function fitRoutes(view){
+ if(view.bounds.length)view.map.fitBounds(view.bounds,{padding:[36,36],maxZoom:16,animate:false});
+}
 function releaseMap(edit){geoViews.get(edit)?.map.remove();geoViews.delete(edit);}
 function displayMap(el,routes,edit){
  if(!el)return;
@@ -77,21 +112,29 @@ function displayMap(el,routes,edit){
  const status=el.parentElement.nextElementSibling;
  if(fresh){
   releaseMap(edit);
-  const map=L.map(el,{scrollWheelZoom:false}).setView([-9.67,-36.81],11);
+  const map=L.map(el,{scrollWheelZoom:false,zoomSnap:.25}).setView([-9.67,-36.81],11);
   const layer=L.layerGroup().addTo(map);
   view={el,map,layer,tileError:false};geoViews.set(edit,view);
    addBaseLayers(map,view,status);
   view.locLayer=L.layerGroup().addTo(map);
-  if(!edit)locateControl(view,status).addTo(map);
+  if(!edit){
+   locateControl(view,status).addTo(map);
+   mapTools(view).addTo(map);
+   L.control.scale({imperial:false,position:'bottomleft'}).addTo(map);
+  }
   if(edit)map.on('click',e=>placeGeo(e.latlng.lat,e.latlng.lng));
  }
  const {map,layer}=view;map.invalidateSize();layer.clearLayers();
  const bounds=[];let missing=0;
+ view.bounds=bounds;
+ view.markers=new Map();
  routes.forEach(route=>{
   const ink=color(route.id);
   (route.tracado||[]).forEach(segment=>{
    if(!segment.length)return;
-   const line=L.polyline(segment,{color:ink,weight:4}).addTo(layer);bounds.push(...segment);
+   L.polyline(segment,{color:'white',weight:9,opacity:.9,interactive:false}).addTo(layer);
+   const line=L.polyline(segment,{color:ink,weight:5,opacity:.96}).addTo(layer);
+   bounds.push(...segment);
    if(!edit){
     const popup=document.createElement('div'),title=document.createElement('strong');
     title.textContent=route.nome||'Rota';popup.append(title);
@@ -103,12 +146,22 @@ function displayMap(el,routes,edit){
   route.pontos.forEach((p,i)=>{
    if(!located(p)){missing++;return;}
    const pos=[p.lat,p.lng];bounds.push(pos);
-   const icon=L.divIcon({className:'geo-stop',html:String(i+1),iconSize:[24,24],iconAnchor:[12,12]});
+   const icon=L.divIcon({
+    className:'geo-stop'+(routes.length>1&&i>0&&i<route.pontos.length-1?' mvv-waypoint':''),html:'<span style="--route:'+ink+'">'+(i+1)+'</span>',
+    iconSize:[28,28],iconAnchor:[14,14]
+   });
    const label=document.createElement('span');label.textContent=(route.nome||'Rota')+' · '+(p.nome||'Parada '+(i+1));
-   L.marker(pos,{icon,title:label.textContent}).addTo(layer).bindPopup(label);
+   const marker=L.marker(pos,{icon,title:label.textContent,zIndexOffset:i===0?500:0}).addTo(layer).bindPopup(label);
+   view.markers.set(i,marker);
+   if(!edit&&i===0&&routes.length>1&&routes.length<=5&&el.clientWidth>=460){
+    const title=document.createElement('strong');
+    title.textContent=route.nome.split(' · ')[0];
+    const left=pos[1]<map.getCenter().lng;
+    marker.bindTooltip(title,{permanent:true,direction:left?'left':'right',offset:[left?-13:13,0],className:'mvv-map-label'});
+   }
   });
  });
- if(fresh&&bounds.length)map.fitBounds(bounds,{padding:[24,24],maxZoom:16,animate:false});
+ if(fresh)fitRoutes(view);
  if(!view.tileError)status.textContent=missing?missing+' parada(s) aguardando localização.':(bounds.length?'':'Região de Craíbas e Arapiraca, Alagoas.');
 }
 function geoEditorTools(){return '<div class="geo-tools"><label>Ação no mapa<select id="geo-mode"><option value="parada">Marcar parada</option><option value="tracado">Desenhar traçado</option></select></label><label>Latitude<input id="geo-lat" type="number" step="any" placeholder="-9.67"></label><label>Longitude<input id="geo-lng" type="number" step="any" placeholder="-36.81"></label><button type="button" class="btn" data-coords>Aplicar coordenadas</button></div><p id="geo-tip" role="status"></p><details><summary>Traçado e importação GPX</summary><p>Desenhe o caminho pelas ruas ou importe uma trilha GPS. O arquivo substitui o traçado deste formulário.</p><label>Importar GPX<input id="geo-gpx" type="file" accept=".gpx,application/gpx+xml"></label><button class="text-btn" type="button" data-undo>Retirar último trecho</button><small id="track-count"></small></details>';}

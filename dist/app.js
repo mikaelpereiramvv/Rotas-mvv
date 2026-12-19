@@ -66,14 +66,14 @@ function loadData(){
 let db;
 const pages={
  painel:{nome:'Visão geral',url:'',icon:'th-large'},
- ocupacao:{nome:'Ocupação',url:'/ocupacao',icon:'th-large'},
+ ocupacao:{nome:'Ocupação',url:'/ocupacao',icon:'chart-pie'},
  rotas:{nome:'Rotas',url:'/consulta',icon:'directions'},
  mapa:{nome:'Mapa de rotas',url:'/mapa',icon:'map'},
  motoristas:{nome:'Motoristas',url:'/cadastros/motoristas',icon:'id-card'},
  passageiros:{nome:'Passageiros',url:'/cadastros/passageiros',icon:'users'}
 };
 const singular={rotas:'rota',motoristas:'motorista',passageiros:'passageiro'};
-const colors=['#1d5735','#947616','#517563','#9b5429','#254b62'];
+const colors=['#1D5735','#A6871C','#306F38','#D9822B','#143021','#F1BE49','#B87333','#F2B880'];
 const color = id => colors[Math.max(0,db.rotas.findIndex(r=>r.id===id))%colors.length];
 const badge = status => '<span class="badge '+({Planejada:'plan',Inativo:'off',Inativa:'off'}[status]||'')+'">'+icons(({Planejada:'clock',Inativo:'ban',Inativa:'ban'})[status]||'check-circle')+escape(status)+'</span>';
 const href = page => '#/rotas-transporte'+pages[page].url;
@@ -113,22 +113,38 @@ function mapFrame(id, large=false){
 function legend(){
  return '<div class="legend">'+db.rotas.filter(r=>r.status==='Ativa').map(r=>'<button data-map-select="'+escape(r.id)+'" aria-pressed="'+(selected===r.id)+'"><span class="line-key" style="--route:'+color(r.id)+'"></span>'+escape(r.nome.split(' · ')[0])+'</button>').join('')+'</div>';
 }
+function capacityMeter(route){
+ const {used,total,free,rate}=occupancyInfo(route);
+ return '<button class="mvv-meter" data-cabin="'+escape(route.id)+'" aria-label="Ver poltronas de '+escape(route.nome)+', '+free+' livres">'+
+  '<span>'+used+' / '+total+'</span><small>'+free+' livres</small>'+
+  '<progress class="'+(rate>=.8?'mvv-busy':'')+'" max="100" value="'+Math.min(100,rate*100)+'"></progress></button>';
+}
+function departureRow(route){
+ return '<li><button class="mvv-departure" data-view="'+escape(route.id)+'" style="--route:'+color(route.id)+'">'+
+  '<time>'+escape(route.saida)+'</time><span><strong>'+escape(route.nome)+'</strong><small>'+
+  escape([route.veiculo,driver(route.motorista)].filter(Boolean).join(' · '))+'</small></span>'+badge(route.status)+'</button></li>';
+}
 function dashboard(){
  const active=db.rotas.filter(r=>r.status==='Ativa');
  const trips=routesOrdered().filter(r=>r.status!=='Inativa').slice(0,4);
  return heading('Visão geral','Acompanhe os itinerários, as saídas e os cadastros do transporte.',action('Cadastrar rota','plus','data-edit="rotas"','btn primary'))+
  '<div class="stats">'+countCard('Rotas ativas',active.length,db.rotas.length+' rotas cadastradas','directions','rotas','Ativa')+countCard('Motoristas ativos',db.motoristas.filter(r=>r.status==='Ativo').length,db.motoristas.length+' motoristas cadastrados','id-card','motoristas','Ativo')+countCard('Passageiros ativos',db.passageiros.filter(r=>r.status==='Ativo').length,db.passageiros.filter(r=>passengerLinks(r).length&&r.status==='Ativo').length+' vinculados a rotas','users','passageiros','Ativo')+countCard('Paradas ativas',active.reduce((total,r)=>total+r.pontos.length,0),'Pontos nos itinerários ativos','map-marker','mapa')+'</div>'+
  '<div class="overview"><section class="panel"><div class="panel-head"><div><h2>Mapa de rotas</h2><p class="muted">Itinerários ativos e pontos de embarque</p></div><a class="btn" href="'+href('mapa')+'">'+icons('map')+'Abrir mapa</a></div>'+mapFrame('route-map')+legend()+'</section>'+
- '<section class="panel"><div class="panel-head"><div><h2>Horários de saída</h2><p class="muted">Programação por turno</p></div>'+icons('clock')+'</div><ul class="departures">'+(trips.length?trips.map(r=>'<li><span class="time">'+escape(r.saida)+'</span><div><strong>'+escape(r.nome)+'</strong><small>'+escape(r.turno)+' · '+escape(driver(r.motorista))+'</small></div>'+badge(r.status)+'</li>').join(''):'<li>Sem saídas programadas.</li>')+'</ul><div class="departure-foot"><a class="text-btn" href="'+href('rotas')+'">Ver todas as rotas</a></div></section></div>'+
+ '<section class="panel"><div class="panel-head"><div><h2>Horários de saída</h2><p class="muted">Selecione uma saída para ver o trajeto</p></div>'+icons('clock')+'</div><ul class="departures">'+(trips.length?trips.map(departureRow).join(''):'<li>Sem saídas programadas.</li>')+'</ul><div class="departure-foot"><a class="text-btn" href="'+href('rotas')+'">Ver todas as rotas</a></div></section></div>'+
  '<section class="panel"><div class="panel-head"><h2>Rotas cadastradas</h2><a class="text-btn" href="'+href('rotas')+'">Abrir consulta</a></div>'+table('rotas',routesOrdered().slice(0,4))+'</section>';
 }
 const columns={rotas:['Rota','Motorista','Saída','Ocupação','Status','Ações'],motoristas:['Motorista','Categoria da CNH','Telefone','Status','Ações'],passageiros:['Passageiro','Setor','Rota','Parada de embarque','Status','Ações']};
 function table(type, records){
- const cell = value => '<td>'+value+'</td>';
+ const cell = (value,index) => '<td data-label="'+columns[type][index]+'">'+value+'</td>';
  return '<div class="table-wrap" tabindex="0" aria-label="Tabela de '+type+'"><table aria-label="'+type+'"><thead><tr>'+columns[type].map(c=>'<th scope="col">'+c+'</th>').join('')+'</tr></thead><tbody>'+
  (records.length?records.map(r=>{
- let cells=[escape(r.nome)];
- if(type==='rotas')cells=['<strong>'+escape(r.nome)+'</strong><small><code>'+escape(r.codigo)+'</code></small>',escape(driver(r.motorista)),escape(r.saida),occupants(r.id)+' / '+escape(r.vagas)];
+ const initials=r.nome.trim().split(/\s+/).slice(0,2).map(word=>word[0]).join('').toUpperCase();
+ let cells=['<div class="mvv-person"><span class="avatar" aria-hidden="true">'+escape(initials)+'</span><strong>'+escape(r.nome)+'</strong></div>'];
+ if(type==='rotas')cells=[
+  '<div class="mvv-name" style="--route:'+color(r.id)+'"><strong>'+escape(r.nome)+'</strong><small><code>'+escape(r.codigo)+'</code> · '+r.pontos.length+' paradas</small></div>',
+  escape(driver(r.motorista))+'<small>'+escape(r.veiculo)+'</small>',
+  '<strong>'+escape(r.saida)+'</strong><small>'+escape(r.sentido||r.turno)+'</small>',capacityMeter(r)
+ ];
  if(type==='motoristas')cells.push(escape(r.cnh),escape(r.telefone||'-'));
  if(type==='passageiros')cells.push(escape(r.setor),linksLabel(r),linksLabel(r,true));
  return '<tr>'+[...cells,badge(r.status),(type==='rotas'?iconButton('Ver no mapa: '+escape(r.nome),'map-marker','data-view="'+escape(r.id)+'"')+' ':'')+iconButton('Editar '+singular[type]+': '+escape(r.nome),'pencil','data-edit="'+type+'" data-id="'+escape(r.id)+'"')].map(cell).join('')+'</tr>';
@@ -139,26 +155,40 @@ function list(type){
  const status=type==='rotas'?['Ativa','Planejada','Inativa']:['Ativo','Inativo'];
  const normalize=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  const source= type==='rotas'?routesOrdered():db[type];
- const rows=source.filter(r=>(!filter||r.status===filter)&&normalize([r.nome,r.codigo,r.setor,r.cnh,r.telefone,driver(r.motorista),passengerLinks(r).map(l=>routeName(l.rota)+' '+stopName(l.rota,l.parada)).join(' ')].join(' ')).includes(normalize(query)));
+ const rows=source.filter(r=>(!filter||r.status===filter)&&normalize([r.nome,r.codigo,r.veiculo,r.setor,r.cnh,r.telefone,driver(r.motorista),passengerLinks(r).map(l=>routeName(l.rota)+' '+stopName(l.rota,l.parada)).join(' ')].join(' ')).includes(normalize(query)));
  const pagesCount=Math.max(1,Math.ceil(rows.length/10));
  listPage=Math.min(listPage,pagesCount-1);
  return heading(pages[type].nome,({rotas:'Gerencie horários, veículos, motoristas e paradas.',motoristas:'Mantenha atualizados os motoristas do transporte.',passageiros:'Cadastre passageiros e vincule cada pessoa à sua rota.'})[type],action('Cadastrar '+singular[type],'plus','data-edit="'+type+'"','btn primary'))+
- '<section class="panel"><div class="panel-head"><h2>Consulta de '+type+'</h2></div><form id="filters" class="filters"><label>Buscar<input name="busca" type="search" value="'+escape(query)+'" placeholder="Digite um nome ou termo"></label><label>Status<select name="status">'+options([['','Todos'],...status.map(s=>[s,s])],filter)+'</select></label><button class="btn" type="submit">'+icons('search')+'Pesquisar</button>'+action('Limpar','filter-slash','data-clear')+'</form>'+
+ '<section class="panel"><div class="panel-head"><h2>Consulta de '+type+'</h2></div><form id="filters" class="filters"><label>Buscar<input name="busca" type="search" value="'+escape(query)+'" placeholder="'+({rotas:'Rota, código, veículo ou motorista',passageiros:'Nome, setor, rota ou parada',motoristas:'Nome, telefone ou categoria'})[type]+'"></label><label>Status<select name="status">'+options([['','Todos'],...status.map(s=>[s,s])],filter)+'</select></label><button class="btn" type="submit">'+icons('search')+'Pesquisar</button>'+action('Limpar','filter-slash','data-clear')+'</form>'+
  table(type,rows.slice(listPage*10,listPage*10+10))+'<div class="table-foot"><small>'+rows.length+' '+(rows.length===1?'registro':'registros')+' · Página '+(listPage+1)+' de '+pagesCount+'</small><div class="pagination">'+iconButton('Página anterior','chevron-left','data-page="-1" '+(listPage?'':'disabled'))+iconButton('Próxima página','chevron-right','data-page="1" '+(listPage+1<pagesCount?'':'disabled'))+'</div></div></section>';
 }
 function unassignedNote(routeId){
  const count=routeLinks(routeId).filter(l=>!l.parada).length;
  return count?'<p><strong>Sem parada informada</strong> '+plural(count,'passageiro','passageiros')+'</p>':'';
 }
+function itineraryStop(route,point,index){
+ const name=escape(point.nome);
+ const title=located(point)?'<button class="mvv-stop" data-point="'+index+'" title="Centralizar no mapa">'+name+icons('map-marker')+'</button>':name;
+ return '<li><span class="point-num">'+(index+1)+'</span><div>'+title+'<small class="boarding">'+icons('users')+
+  plural(boarding(route.id,point.id),'passageiro embarca','passageiros embarcam')+' nesta parada</small>'+navigationLinks(point)+'</div></li>';
+}
+function itineraryRoute(route){
+ return '<li><button class="mvv-map-route" data-map-select="'+escape(route.id)+'" style="--route:'+color(route.id)+'">'+
+  '<span class="line-key"></span><span><strong>'+escape(route.nome)+'</strong><small>'+
+  escape([route.saida,route.veiculo,route.pontos.length+' paradas',route.status].filter(Boolean).join(' · '))+
+  '</small></span>'+icons('chevron-right')+'</button></li>';
+}
 function mapPage(){
  const route=db.rotas.find(r=>r.id===selected);
- return heading('Mapa de rotas','Selecione um itinerário para consultar suas paradas na ordem de embarque.',route?action('Editar rota','pencil','data-edit="rotas" data-id="'+escape(route.id)+'"','btn primary'):'')+
- '<div class="overview"><section class="panel"><div class="panel-head"><h2>Trajetos e paradas</h2><label class="map-select">Itinerário<select id="map-select">'+options([['','Todas as rotas'],...db.rotas.map(r=>[r.id,r.nome])],selected)+'</select></label></div>'+mapFrame('route-map',true)+'</section>'+
+ return heading('Mapa de rotas',route?'Selecione uma parada para centralizá-la no mapa.':'Explore os trajetos ou escolha uma rota para ver suas paradas.',route?action('Editar rota','pencil','data-edit="rotas" data-id="'+escape(route.id)+'"','btn primary'):'')+
+ '<div class="overview mvv-atlas"><section class="panel"><div class="panel-head"><h2>Trajetos e paradas</h2><label class="map-select">Itinerário<select id="map-select">'+options([['','Todas as rotas'],...db.rotas.map(r=>[r.id,r.nome])],selected)+'</select></label></div>'+mapFrame('route-map',true)+'</section>'+
  '<section class="panel"><div class="panel-head"><h2>'+(route?escape(route.nome):'Itinerários cadastrados')+'</h2>'+(route?badge(route.status):'')+'</div>'+(route?
- '<div class="detail"><p><strong>Saída</strong> '+escape(route.saida)+' · '+escape(route.turno)+'</p><p><strong>Motorista</strong> '+escape(driver(route.motorista))+'</p><p><strong>Ocupação</strong> '+occupants(route.id)+' de '+escape(route.vagas)+' vagas</p>'+(hasMetrics(route)?'<p><strong>Percurso</strong> '+escape(routeMetrics(route))+' <small>(estimativa)</small></p>':'')+unassignedNote(route.id)+'</div>'+shareActions(route)+'<ol class="itinerary">'+route.pontos.map((p,i)=>'<li><span class="point-num">'+(i+1)+'</span><div>'+escape(p.nome)+'<small class="boarding">'+icons('users')+plural(boarding(route.id,p.id),'passageiro embarca','passageiros embarcam')+' nesta parada</small>'+navigationLinks(p)+'</div></li>').join('')+'</ol>':
- '<ol class="itinerary">'+db.rotas.map(r=>'<li><span class="line-key" style="--route:'+color(r.id)+'"></span><button class="text-btn" data-map-select="'+escape(r.id)+'">'+escape(r.nome)+'</button></li>').join('')+'</ol>')+'</section></div>';
+ '<div class="detail"><p><strong>Saída</strong> '+escape(route.saida)+' · '+escape(route.turno)+'</p><p><strong>Motorista</strong> '+escape(driver(route.motorista))+'</p><p><strong>Ocupação</strong> '+occupants(route.id)+' de '+escape(route.vagas)+' vagas</p>'+(hasMetrics(route)?'<p><strong>Percurso</strong> '+escape(routeMetrics(route))+' <small>(estimativa)</small></p>':'')+unassignedNote(route.id)+capacityMeter(route)+'</div>'+shareActions(route)+
+ '<ol class="itinerary mvv-timeline" style="--route:'+color(route.id)+'">'+route.pontos.map((p,i)=>itineraryStop(route,p,i)).join('')+'</ol>':
+ '<ol class="itinerary">'+routesOrdered().map(itineraryRoute).join('')+'</ol>' )+'</section></div>';
 }
 function render(){releaseMap(false);
+ root.dataset.page=page;
  $('#navigation').innerHTML='<span class="menu-label">Gestão de transporte</span>'+Object.entries(pages).map(([key,p])=>'<a class="nav-link" href="'+href(key)+'" '+(key===page?'aria-current="page"':'')+'>'+icons(p.icon)+p.nome+'</a>').join('');
  root.innerHTML=page==='painel'?dashboard():page==='mapa'?mapPage():page==='ocupacao'?occupancyPage():list(page);
  drawOverview();
@@ -202,8 +232,8 @@ function openEditor(type,id,seatAssignment){
   else links[index]={...links[index],...seatAssignment};
  }
  fields+=selectField('Status *','status',optionValues(statuses),draft.status);
- form.innerHTML='<div class="dialog-head"><h2 id="editor-title">'+(current?'Editar ':'Cadastrar ')+singular[type]+'</h2>'+iconButton('Fechar formulário','times','data-close')+'</div>'+
- '<div class="dialog-body"><p class="muted" style="margin-bottom:8px">* Campos obrigatórios</p><div class="form-grid">'+fields+'</div>'+
+ form.innerHTML='<div class="dialog-head"><h2 id="editor-title">'+icons(pages[type].icon)+(current?'Editar ':'Cadastrar ')+singular[type]+'</h2>'+iconButton('Fechar formulário','times','data-close')+'</div>'+
+ '<div class="dialog-body"><div class="mvv-form-section"><h2>'+({rotas:'Dados da rota',motoristas:'Dados do motorista',passageiros:'Dados do passageiro'})[type]+'</h2><small>* Campos obrigatórios</small></div><div class="form-grid">'+fields+'</div>'+
  (type==='passageiros'?'<section class="travel-links"><h2>Viagens vinculadas</h2><p class="muted">Use a mesma parada residencial para a ida e a volta. Cada saída reserva sua própria poltrona.</p><div id="travel-rows">'+(links.length?links:[{}]).map(linkFields).join('')+'</div>'+action('Adicionar viagem','plus','data-add-travel')+'</section>':'')+
  (type==='rotas'?'<section class="stops"><h2>Paradas do itinerário *</h2><p class="muted">Busque um endereço, clique no mapa ou informe as coordenadas para marcar uma parada. Use o ícone de localização para reposicionar uma parada.</p>'+geoSearchTools()+mapFrame('edit-map')+routingTools()+geoEditorTools()+'<ol class="points" id="points"></ol></section>':'')+
  '<p class="err" id="form-error" role="alert"></p></div><div class="dialog-foot"><div class="foot-actions">'+(current?action('Excluir','trash','data-delete','btn danger'):'')+action('Cancelar','times','data-close')+'<button type="submit" class="btn primary">'+icons('check')+'Salvar '+singular[type]+'</button></div>'+
@@ -429,15 +459,44 @@ document.addEventListener('click',event=>{
  }
  if(button.id==='print-manifest')window.print();
  if(data.go)navigate(data.go,data.status);
- if(data.occupiedRoute){if(button.closest('.alternatives'))fleetFilter='todas';occupiedRoute=data.occupiedRoute;nearbyStop='';render();$('.seat-head h2')?.scrollIntoView({block:'nearest'});}
+ if(data.cabin){
+  window.addEventListener('hashchange',()=>$('.seat-head')?.scrollIntoView({block:'start'}),{once:true});
+  occupiedRoute=data.cabin;nearbyStop='';fleetFilter='todas';navigate('ocupacao');
+ }
+ if(data.point!==undefined){
+  const view=geoViews.get(false);
+  const marker=view?.markers.get(Number(data.point));
+  if(marker){
+   view.map.setView(marker.getLatLng(),16,{animate:false});
+   marker.openPopup();
+   view.el.scrollIntoView({block:'nearest'});
+  }
+ }
+ if(data.occupiedRoute){
+  if(button.closest('.alternatives'))fleetFilter='todas';
+  occupiedRoute=data.occupiedRoute;
+  nearbyStop='';
+  render();
+  $('.seat-head')?.scrollIntoView({block:'start'});
+ }
+ if(button.id==='cabin-fit'||button.id==='cabin-vacancies'){
+  const active=button.getAttribute('aria-pressed')!=='true';
+  button.setAttribute('aria-pressed',String(active));
+  $('.cabin-stage').classList.toggle(button.id==='cabin-fit'?'mvv-fit':'mvv-vacancies',active);
+  if(button.id==='cabin-fit')$('.mvv-cabin-tools').scrollIntoView({block:'start'});
+ }
  if(data.freeSeat){
+  $('.seat[aria-pressed="true"]')?.removeAttribute('aria-pressed');
+  button.setAttribute('aria-pressed','true');
   const assign=$('#seat-assign');assign.hidden=false;assign.dataset.seat=data.freeSeat;
   assign.querySelector('button').textContent='Vincular à poltrona '+data.freeSeat;
   assign.querySelector('select').focus();
  }
  if(data.edit)openEditor(data.edit,data.id);
  if(data.view){selected=data.view;navigate('mapa');}
- if(data.mapSelect){selected=page==='painel'&&selected===data.mapSelect?'':data.mapSelect;render();$('[data-map-select="'+CSS.escape(data.mapSelect)+'"]')?.focus({preventScroll:true});}
+ if(data.mapSelect){selected=page==='painel'&&selected===data.mapSelect?'':data.mapSelect;render();
+  if(page==='mapa')$('#route-map').scrollIntoView({block:'nearest'});
+  $('[data-map-select="'+CSS.escape(data.mapSelect)+'"]')?.focus({preventScroll:true});}
  if(data.clear!==undefined){query='';filter='';listPage=0;render();$('[name="busca"]').focus();}
  if(data.page){listPage+=Number(data.page);render();($('[data-page="'+data.page+'"]:not(:disabled)')||$('.table-wrap')).focus();}
 });
@@ -460,7 +519,11 @@ root.addEventListener('submit',event=>{
 root.addEventListener('change',event=>{
  if(event.target.id==='fleet-filter'){fleetFilter=event.target.value;occupiedRoute='';nearbyStop='';render();$('#fleet-filter').focus();}
  if(event.target.id==='occupancy-order'){occupancyOrder=event.target.value;render();$('#occupancy-order').focus();}
- if(event.target.id==='nearby-stop'){nearbyStop=event.target.value;render();$('#nearby-stop').focus();}
+ if(event.target.id==='nearby-stop'){
+  const controls=$('#support-filters').elements;
+  if(controls.group.validity.valid)groupSize=controls.group.valueAsNumber;
+  departureWindow=Number(controls.window.value);
+  nearbyStop=event.target.value;render();$('#nearby-stop').focus();}
  if(event.target.id==='map-select'){selected=event.target.value;render();$('#map-select').focus();}
 });
 dialog.addEventListener('keydown',event=>{if(event.key==='Escape')handleEscape(event);});
@@ -625,38 +688,46 @@ function seatDiagram(route,info){
  const seats=Array.from({length:info.total},(_,i)=>{
   const link=occupied.get(i+1), number=String(i+1).padStart(2,'0');
   const label='Poltrona '+number+' · '+(link?link.person.nome:'livre');
-  return '<button type="button" class="seat'+(link?' taken':'')+'" aria-label="'+escape(label)+'" title="'+escape(label)+'" style="--col:'+(i%(left+right)+1+(i%(left+right)>=left?1:0))+'" '+(link?'data-edit="passageiros" data-id="'+escape(link.person.id)+'"':'data-free-seat="'+(i+1)+'"')+'><span>'+number+'</span></button>';
+  return '<button type="button" class="seat'+(link?' taken':'')+'" aria-label="'+escape(label)+'" title="'+escape(label)+'" style="--col:'+(i%(left+right)+1+(i%(left+right)>=left?1:0))+'" '+(link?'data-edit="passageiros" data-id="'+escape(link.person.id)+'"':'data-free-seat="'+(i+1)+'"')+'><span>'+(link?icons('check'):'')+number+'</span></button>';
  }).join('');
- return tripManifest(route,links)+'<figure class="cabin-stage"><figcaption>'+escape(name||'Veículo')+
-  '<small>Vista superior · frente do veículo ↑</small></figcaption><div class="vehicle-frame '+(van?'van':'coach')+'">'+
+ const rows=Math.ceil(info.total/(left+right));
+ // A cabine e a traseira têm tamanho fixo em relação à largura. O salão cresce por fileira.
+ const bodyRatio=van ? .92 : 1;
+ const rowRatio=(van ? .62 : .70)*1.12*.90/(left+right)+.025;
+ const compactWidth=Math.max(120,Math.floor(570/(bodyRatio+rows*rowRatio)));
+ return tripManifest(route,links)+
+  '<div class="mvv-cabin-tools"><button type="button" id="cabin-fit" aria-pressed="false">'+icons('expand')+'Vista compacta</button>'+
+  '<button type="button" id="cabin-vacancies" aria-pressed="false">'+icons('ticket')+'Destacar livres</button></div>'+
+  '<figure class="cabin-stage" style="--compact:'+compactWidth+'px"><figcaption>'+icons('arrow-up')+' Frente do veículo</figcaption><div class="vehicle-frame '+(van?'van':'coach')+'">'+
   '<div class="vehicle" style="--left:'+left+';--right:'+right+'"><div class="seat-grid">'+seats+'</div></div></div></figure>'+
   '<p class="muted">Toque em uma poltrona livre para reservar ou em uma ocupada para consultar o passageiro.</p>'+
   (links.some(l=>!l.poltrona)?'<p class="err">Há passageiros vinculados sem poltrona. Verifique a capacidade cadastrada.</p>':'')+
   '<form id="seat-assign" hidden><label>Pessoa<select name="passenger">'+options([['','Cadastrar nova pessoa'],...recordOptions(db.passageiros.filter(p=>p.status==='Ativo'))],'')+'</select></label><button class="btn primary" type="submit">Vincular à poltrona</button></form>';
 }
 function occupancyPage(){
- const route=db.rotas.find(r=>r.id===occupiedRoute);
  const rows=routesOrdered().map(r=>({route:r,...occupancyInfo(r)}));
  const active=rows.filter(row=>row.route.status==='Ativa');
- const count=(label,value)=>'<div class="panel occupancy-kpi"><small>'+label+'</small><strong>'+value+'</strong></div>';
+ const count=(label,value,icon)=>'<div class="panel occupancy-kpi"><small>'+label+'</small><strong>'+value+'</strong><span class="symbol">'+icons(icon)+'</span></div>';
  const sortBy=occupancyOrder==='livres'?(a,b)=>b.free-a.free:occupancyOrder==='horario'?(a,b)=>a.route.saida.localeCompare(b.route.saida):(a,b)=>b.rate-a.rate;
  const visible=rows.filter(row=>fleetFilter==='todas'||(row.route.status==='Ativa'&&
   (fleetFilter==='apoio'?row.free>0:row.state==='Lotada'||row.state==='Perto de lotar')));
  visible.sort(sortBy);
+ const route=visible.find(row=>row.route.id===occupiedRoute)?.route||visible[0]?.route;
+ occupiedRoute=route?.id||'';
  const info=route&&occupancyInfo(route);
  const locatedStops=route?.pontos.filter(located)||[];
  const point=locatedStops.find(p=>p.id===nearbyStop)||locatedStops[0];
  const alternatives=route&&nearestRoutes(route,point);
  return heading('Ocupação das rotas','Ocupação prevista pelos vínculos ativos. Cada viagem de ida ou volta reserva uma poltrona.')+
- '<div class="stats">'+count('Rotas cadastradas',rows.length)+count('Vagas livres nas rotas ativas',active.reduce((n,r)=>n+r.free,0))+count('Ativas perto de lotar',active.filter(r=>r.state==='Perto de lotar').length)+count('Ativas lotadas',active.filter(r=>r.state==='Lotada').length)+'</div>'+
- '<div class="occupancy-layout"><section class="panel occupancy-panel"><h2>Rotas cadastradas</h2><label>Mostrar<select id="fleet-filter">'+options([['todas','Todas as rotas'],['pressao','Ativas lotadas ou perto de lotar'],['apoio','Ativas com vagas']],fleetFilter)+'</select></label><label>Ordenar por<select id="occupancy-order">'+options([['cheias','Mais cheias'],['livres','Mais vagas livres'],['horario','Horário de saída']],occupancyOrder)+'</select></label>'+
- (visible.length?visible.map(r=>'<button type="button" class="occupancy-route" data-occupied-route="'+escape(r.route.id)+'" aria-pressed="'+(r.route.id===occupiedRoute)+'"><span><strong>'+escape(r.route.nome)+'</strong><small>'+escape([r.route.veiculo,r.route.saida,r.route.sentido,r.route.status].filter(Boolean).join(' · '))+'</small></span><span><strong>'+r.used+' / '+r.total+'</strong><small>'+r.free+' livres · '+r.state+'</small></span><progress aria-label="Ocupação de '+escape(r.route.nome)+'" max="100" value="'+Math.round(Math.min(1,r.rate)*100)+'"></progress></button>').join(''):'<p>Nenhuma rota com esses critérios.</p>')+
- '</section><section class="panel occupancy-panel">'+(route?
- '<div class="seat-head"><div><h2>'+escape(route.nome)+'</h2><p>'+info.used+' ocupadas · '+info.free+' livres · '+info.state+'</p></div>'+action('Editar rota','pencil','data-edit="rotas" data-id="'+escape(route.id)+'"')+'</div>'+
+ '<div class="stats">'+count('Rotas cadastradas',rows.length,'directions')+count('Vagas livres nas rotas ativas',active.reduce((n,r)=>n+r.free,0),'ticket')+count('Ativas perto de lotar',active.filter(r=>r.state==='Perto de lotar').length,'chart-pie')+count('Ativas lotadas',active.filter(r=>r.state==='Lotada').length,'users')+'</div>'+
+ '<div class="occupancy-layout"><div class="mvv-fleet"><section class="panel occupancy-panel"><h2>Rotas cadastradas</h2><div class="mvv-sort"><label>Mostrar<select id="fleet-filter">'+options([['todas','Todas as rotas'],['pressao','Ativas lotadas ou perto de lotar'],['apoio','Ativas com vagas']],fleetFilter)+'</select></label><label>Ordenar por<select id="occupancy-order">'+options([['cheias','Mais cheias'],['livres','Mais vagas livres'],['horario','Horário de saída']],occupancyOrder)+'</select></label></div>'+
+ (visible.length?visible.map(r=>'<button type="button" class="occupancy-route" style="--route:'+color(r.route.id)+'" data-occupied-route="'+escape(r.route.id)+'" aria-pressed="'+(r.route.id===occupiedRoute)+'"><span><strong>'+escape(r.route.nome)+'</strong><small>'+escape([r.route.veiculo,r.route.saida,r.route.sentido,r.route.status].filter(Boolean).join(' · '))+'</small></span><span><strong>'+r.used+' / '+r.total+'</strong><small>'+r.free+' livres</small></span><span class="mvv-capacity">'+icons(r.rate>=.8?'exclamation-circle':'check-circle')+r.state+' · '+Math.round(r.rate*100)+'%</span><progress class="'+(r.rate>=.8?'mvv-busy':'')+'" aria-label="Ocupação de '+escape(r.route.nome)+'" max="100" value="'+Math.round(Math.min(1,r.rate)*100)+'"></progress></button>').join(''):'<p>Nenhuma rota com esses critérios.</p>')+
+ '</section>'+(route?'<section class="panel alternatives" id="support" tabindex="-1"><h2>Rotas de apoio</h2>'+(point?'<label>Parada de referência<select id="nearby-stop">'+options(recordOptions(locatedStops),point.id)+'</select></label><form id="support-filters"><label>Pessoas sem vaga<input name="group" type="number" min="1" max="1000" required value="'+groupSize+'"></label><label>Diferença entre saídas<select name="window">'+options([['15','Até 15 min'],['30','Até 30 min'],['60','Até 1 hora'],['120','Até 2 horas'],['1440','Qualquer horário']],String(departureWindow))+'</select></label><button class="btn" type="submit">Buscar apoio</button></form><p class="muted">Paradas a até 500 m em linha reta. Compare as saídas no mesmo dia e confirme o horário de passagem, o sentido e o caminho a pé.</p><p id="support-results" tabindex="-1">'+(alternatives.length?plural(alternatives.length,'rota com lugar para o grupo','rotas com lugar para o grupo'):'Nenhuma rota atende aos critérios selecionados')+'.</p>'+
+ (alternatives.length?'<ul>'+alternatives.map(a=>'<li><strong>'+escape(a.route.nome)+'</strong><small>'+escape([a.route.saida,route.sentido&&a.route.sentido?a.route.sentido:'Confirmar sentido',a.point.nome].join(' · '))+' · '+Math.round(a.distance)+' m · '+a.free+' vagas livres · diferença de '+a.difference+' min entre saídas</small>'+action('Ver poltronas','th-large','data-occupied-route="'+escape(a.route.id)+'"')+'</li>').join('')+'</ul>':''):'<p>Localize uma parada desta rota para buscar alternativas.</p>')+'</section>':'')+'</div><section class="panel occupancy-panel">'+(route?
+ '<div class="seat-head"><div><h2>'+escape(route.nome)+'</h2><p>'+escape([route.veiculo,route.saida,route.sentido,driver(route.motorista)].filter(Boolean).join(' · '))+'</p></div>'+
+  '<div class="mvv-tools">'+iconButton('Ver no mapa','map','data-view="'+escape(route.id)+'"')+iconButton('Editar rota','pencil','data-edit="rotas" data-id="'+escape(route.id)+'"')+'</div></div>'+
  (info.rate>=.8?'<a class="support-link" href="#support" data-support-link>Consultar rotas de apoio</a>':'')+
- '<div class="seat-legend"><span>Ocupada</span><span>Livre</span></div>'+seatDiagram(route,info)+
- '<section class="alternatives" id="support" tabindex="-1"><h2>Rotas de apoio</h2>'+(point?'<label>Parada de referência<select id="nearby-stop">'+options(recordOptions(locatedStops),point.id)+'</select></label><form id="support-filters"><label>Pessoas sem vaga<input name="group" type="number" min="1" max="1000" required value="'+groupSize+'"></label><label>Diferença entre saídas<select name="window">'+options([['15','Até 15 min'],['30','Até 30 min'],['60','Até 1 hora'],['120','Até 2 horas'],['1440','Qualquer horário']],String(departureWindow))+'</select></label><button class="btn" type="submit">Buscar apoio</button></form><p class="muted">Paradas a até 500 m em linha reta. Compare as saídas no mesmo dia e confirme o horário de passagem, o sentido e o caminho a pé.</p><p id="support-results" tabindex="-1">'+alternatives.length+' rota(s) com lugar para o grupo.</p>'+
- (alternatives.length?'<ul>'+alternatives.map(a=>'<li><strong>'+escape(a.route.nome)+'</strong><small>'+escape([a.route.saida,route.sentido&&a.route.sentido?a.route.sentido:'Confirmar sentido',a.point.nome].join(' · '))+' · '+Math.round(a.distance)+' m · '+a.free+' vagas livres · diferença de '+a.difference+' min entre saídas</small>'+action('Ver poltronas','th-large','data-occupied-route="'+escape(a.route.id)+'"')+'</li>').join('')+'</ul>':'<p>Nenhuma alternativa com os critérios acima.</p>'):'<p>Localize uma parada desta rota para buscar alternativas.</p>')+'</section>':'<h2>Mapa de poltronas</h2><p>Selecione uma rota para visualizar e gerenciar suas poltronas.</p>')+'</section></div>';
+ '<div class="seat-legend"><span>'+icons('check-circle')+info.used+' ocupadas</span><span>'+icons('circle')+info.free+' livres</span><strong>'+Math.round(info.rate*100)+'% de ocupação</strong></div>'+seatDiagram(route,info):'<h2>Mapa de poltronas</h2><p>Escolha outro filtro ou cadastre uma rota para visualizar o veículo.</p>')+'</section></div>';
 }
 
 db=loadData();
